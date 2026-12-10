@@ -25,7 +25,7 @@ const fieldPatterns: [string, RegExp][] = [
   ['counterparty.first_seen_days', /(?:days|calendar).*(?:first paid|first payment|first seen)|(?:first paid|first payment|first seen).*(?:days|calendar)/],
   ['counterparty.is_new', /(?:payee|counterparty).*(?:never paid|new)|never paid.*(?:payee|before)/],
   ['event.counterparty.first_seen', /(?:date|when).*(?:first paid|first payment)|first.seen date/],
-  ['event.beneficiary.account_id', /(?:saved|added|beneficiary).*(?:account|identifier)|beneficiary.*account/],
+  ['event.beneficiary.account_id', /account saved as a payee|(?:saved|added|beneficiary).*(?:account|identifier)|beneficiary.*account/],
   ['event.beneficiary.bank', /(?:saved|added|beneficiary).*bank/],
   ['event.beneficiary.name', /(?:saved|added|beneficiary).*(?:name|called)/],
   ['event.counterparty.account_id', /(?:payee|counterparty|recipient)(?:'s)? (?:account|identifier)/],
@@ -48,7 +48,7 @@ const fieldPatterns: [string, RegExp][] = [
   ['event.card_id', /card (?:used|identifier|id)|the card is/],
   ['event.entry_mode', /entry mode|how.*card.*used|(?:card|payment).*(?:online|point of sale|pos)/],
   ['event.biller_category', /(?:bill|biller).*category|kind of bill/],
-  ['event.source_country', /(?:remittance|money).*(?:came|comes|sent|origin).*country|remittance.*country|source country/],
+  ['event.source_country', /where the remittance came from|(?:remittance|money).*(?:came|comes|sent|origin).*country|remittance.*country|source country/],
   ['event.source', /(?:who|employer|source).*(?:salary|paid)|salary.*(?:source|payer)/],
   ['event.success', /whether.*login|login.*(?:worked|success|successful)|log in.*success/],
   ['event.method', /(?:password|reset).*method|how.*password.*reset/],
@@ -75,10 +75,10 @@ function temporalFeature(text: string): string | undefined {
   if (/memo/.test(text)) return /cash.out/.test(text) ? 'f.last_out_memo' : 'f.last_memo'
   if (/reset/.test(text) && /method/.test(text)) return 'f.last_reset_method'
   if (/device/.test(text) && /(?:new device|device.*(?:moved|changed) to)/.test(text) && !/minutes|ago|since/.test(text)) return 'f.new_device'
-  if (/sim.*(?:swap|replace)/.test(text)) return 'f.mins_since_sim_swap'
+  if (/sim.*(?:swap|replace)|(?:swap|replace).*sim/.test(text)) return 'f.mins_since_sim_swap'
   if (/device.*chang|chang.*device/.test(text)) return 'f.mins_since_device_change'
   if (/password.*reset|reset.*password/.test(text)) return 'f.mins_since_reset'
-  if (/log.?in|log in/.test(text)) {
+  if (/log.?in|log in|logged in/.test(text)) {
     if (/fail|unsuccessful|equals false/.test(text)) return 'f.mins_since_fail'
     if (/success|worked|equals true/.test(text)) return 'f.mins_since_login'
   }
@@ -89,7 +89,8 @@ function temporalFeature(text: string): string | undefined {
 export function resolveFact(phrase: string): string {
   const text = phrase.toLowerCase().replace(/[’‘]/g, "'")
   // Window descriptions are semantic signatures. A non-published window remains unknown.
-  const windowMatches = [...text.matchAll(/(?:in|during|past|last|preceding|previous)\s+(?:the\s+)?(\d+)\s*(?:-| )?minutes?\b/g)]
+  const windowMatches = [...text.matchAll(/\b(?:in|during|past|last|preceding|previous)\s+(?:the\s+)?(\d+)\s*(?:-| )?minutes?\b/g)]
+    .filter((match) => !/^\s+ago\b/.test(text.slice(match.index! + match[0].length)))
   const window = windowMatches.length ? Number(windowMatches.at(-1)![1]) : undefined
   if (window !== undefined) {
     const types = eventTypesIn(text)
@@ -109,8 +110,8 @@ export function resolveFact(phrase: string): string {
       && !/(?:not|without|excluding) (?:counting |including )?(?:this|the current)|current event does not count/.test(text)
     const failed = /fail|unsuccessful|success equals false/.test(text)
     const newPayee = /never paid|new payee|first.seen.*(?:missing|null)/.test(text)
-    const big = /(?:at least 10000|10000 (?:taka )?or more)/.test(text)
-    const small = /(?:at most 100|no more than 100|100 (?:taka )?or less)/.test(text)
+    const big = /(?:whose (?:event\.)?amount (?:is )?|cash.outs? of )(?:at least 10000|10000 (?:taka )?or more)/.test(text)
+    const small = /(?:whose (?:event\.)?amount (?:is )?|payments? of )(?:at most 100|no more than 100|100 (?:taka )?or less)/.test(text)
     const candidates = Object.entries(FEATURE_DEFINITIONS).filter(([, definition]) => {
       if (definition.window !== window || definition.operation !== operation || definition.key !== key) return false
       if ([...definition.types].sort().join(',') !== uniqueTypes.join(',')) return false

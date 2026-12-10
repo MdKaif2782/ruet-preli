@@ -16,7 +16,7 @@ const reasons: Record<string, Reason> = {
   'dormant reactivation': 'DORMANT_REACTIVATION',
   'no fraud reason': 'NONE',
 }
-interface LiteralContext { strings: string[]; lists: unknown[][] }
+interface LiteralContext { strings: string[] }
 
 function maskStrings(text: string, context: LiteralContext): string {
   return text.replace(/"(?:\\.|[^"\\])*"/g, (quoted) => {
@@ -53,13 +53,19 @@ function parseLeaf(source: string, context: LiteralContext): Condition {
   if (/^(?:all|every).*empty list of conditions/.test(text)) return { all: [] }
   if (/^(?:any|one).*empty list of conditions/.test(text)) return { any: [] }
   const fact = resolveFact(text)
-  if (/\bis missing or null\b|\bare missing or null\b/.test(text)) return { fact, op: 'is_missing', value: null }
+  if (fact.startsWith('f.')) {
+    text = text
+      .replace(/whose (?:event\.)?success equals false/g, '')
+      .replace(/whose (?:event\.)?amount (?:is )?(?:at least 10000|10000 (?:taka )?or more|at most 100|no more than 100|100 (?:taka )?or less)/g, '')
+      .replace(/whose (?:event\.)?(?:counterparty\.)?first.seen is missing or null/g, '')
+  }
+  if (/\b(?:is|are) missing or null$/.test(text)) return { fact, op: 'is_missing', value: null }
 
   const list = /\b(contains any of these(?:,? ignoring case)?|is one of|is none of)\s*(?:these\s*)?:?\s*([\s\S]*)/.exec(text)
   if (list) {
     const op: Operator = list[1].startsWith('contains') ? 'contains_any' : list[1] === 'is one of' ? 'in' : 'not_in'
     if (/empty list/.test(list[2])) return { fact, op, value: [] }
-    const items = list[2].replace(/^\[|\]$/g, '').split(/\s*(?:,|\band\b|\bor\b)\s*/).filter(Boolean)
+    const items = list[2].replace(/^\[|\]$/g, '').split(/\s*(?:,|\band\b|\bor\b|\bplus\b)\s*/).filter(Boolean)
     return { fact, op, value: items.map((item) => valueOf(item, fact, context)) }
   }
 
@@ -78,7 +84,10 @@ function parseLeaf(source: string, context: LiteralContext): Condition {
   // The numeric threshold may precede its noun ("sent at least 2 payments").
   // Window numbers and the published feature filters belong to the fact, not the comparison.
   const numericComparisons = [...text.matchAll(/(at least|no less than|no more than|at most|more than|less than)\s+(-?\d+)|(-?\d+)\s*(?:taka\s*|minutes?\s*(?:ago\s*)?|times?\s*)?(or more|or less)/g)]
-  const numeric = numericComparisons.at(-1)
+  const numeric = numericComparisons.filter((match) => {
+    const prefix = text.slice(0, match.index)
+    return !fact.startsWith('f.') || !/(?:whose (?:event\.)?amount (?:is )?|cash.outs? of |payments? of )$/.test(prefix)
+  }).at(-1)
   if (numeric) {
     const phrase = numeric[1] ?? numeric[4]
     const op: Operator = ['at least', 'no less than', 'or more'].includes(phrase) ? 'gte'
@@ -109,6 +118,8 @@ function tokenizeCondition(input: string): Token[] {
       /transfer|cash.out|card payment|bill payment|both ends/.test(inner) && !/\bis (?:at|more|less|equal)|\bequals\b/.test(inner)
         ? inner.replace(/[,;]|\band\b|\bor\b/g, ' plus ') : whole)
     .replace(/\bboth ends of (?:the )?(?:time )?window (?:are )?included\b/g, '')
+    .replace(/\bcity or district\b/g, 'city plus district')
+    .replace(/, or null if never/g, '')
     .replace(/\bor more\b/g, 'ormore')
     .replace(/\bor less\b/g, 'orless')
     .replace(/\bmissing or null\b/g, 'missingornull')
@@ -122,11 +133,19 @@ function tokenizeCondition(input: string): Token[] {
     .replace(/\bit is not the case that\s*/g, ' notgroup ')
   const protectedParts: string[] = []
   // Lists may contain conjunctions and commas, but every literal is a separate value.
-  text = text.replace(/\b(?:contains any of these(?:,? ignoring case)?|is one of|is none of)\s*(?:these\s*)?:?\s*(?:(?:an? )?empty list of values|(?:(?:the )?(?:string|number|boolean)\s+)?(?:zq\d+z|-?\d+|true|false|null)(?:\s*(?:,|and|or)\s*(?:(?:the )?(?:string|number|boolean)\s+)?(?:zq\d+z|-?\d+|true|false|null))*)/g,
-    (part) => {
-      protectedParts.push(part)
-      return `zp${protectedParts.length - 1}z`
-    })
+  const enumWords = [
+    'npsb', 'beftn', 'rtgs', 'internal', 'students?', 'salaried', 'business', 'elderly',
+    'general', 'expat(?:riate)? famil(?:y|ies)', 'online', 'pos', 'point of sale',
+    'fraud', 'legit(?:imate)?', 'transfers?', 'logins?', 'mfs cash-outs?', 'card payments?',
+    'bill payments?', 'salary credits?', 'incoming remittances?', 'sim swaps?', 'device changes?',
+    'password resets?', 'beneficiary adds?', 'analyst verdicts?',
+  ].join('|')
+  const listValue = '(?:(?:the )?(?:string|number|boolean)\\s+)?(?:zq\\d+z|-?\\d+|true|false|null|' + enumWords + ')'
+  const listPattern = new RegExp('\\b(?:contains any of these(?:,? ignoring case)?|is one of|is none of)\\s*(?:these\\s*)?:?\\s*(?:(?:an? )?empty list of values|' + listValue + '(?:\\s*(?:,|and|or|plus)\\s*' + listValue + ')*)', 'g')
+  text = text.replace(listPattern, (part) => {
+    protectedParts.push(part)
+    return `zp${protectedParts.length - 1}z`
+  })
   const restore = (value: string) => value.replace(/zp(\d+)z/g, (_, number: string) => protectedParts[Number(number)])
     .replace(/ormore/g, 'or more').replace(/orless/g, 'or less').replace(/missingornull/g, 'missing or null')
   const tokens: Token[] = []
@@ -208,7 +227,7 @@ function parseCondition(text: string, context: LiteralContext): Condition {
 }
 
 export function compileRule(rule: SpokenRuleset['rules'][number]): CompiledRule {
-  const context: LiteralContext = { strings: [], lists: [] }
+  const context: LiteralContext = { strings: [] }
   const text = maskStrings(rule.text, context).toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim()
   const decisionMatch = /\b(approve|hold|decline) it\b/.exec(text)
   if (!decisionMatch) throw new CompilationError('Missing outcome')

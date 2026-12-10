@@ -122,3 +122,25 @@ test('stored history spans eviction and a rules update', async () => {
   expect(result.body.decision).toBe('HOLD')
   expect(result.body.facts).toEqual({'f.mins_since_sim_swap':0})
 })
+
+test('open INTERNAL holds, captures, freezes and cached responses survive eviction', async () => {
+  const initial = start()
+  initial.config.accounts.push({account_id:'A-2',customer_id:'C-2',balance:0})
+  initial.config.rules.rules = [{id:'hold',priority:1,enabled:true,text:"If all of an empty list of conditions are met, which is always true, hold it as mule activity, and don't check any further rules."}]
+  expect((await send(initial)).status).toBe(200)
+  const transfer = {...payment(initial,2,50),rail:'INTERNAL',counterparty:{account_id:'A-2',bank:'Byte City',name:'Receiver',first_seen:null}}
+  expect((await send(transfer)).body.balance_after).toBe(50)
+  const stub = env.SESSIONS.get(env.SESSIONS.idFromName(initial.session_id))
+  await evictDurableObject(stub)
+  expect((await send({...payment(initial,3),type:'ANALYST_VERDICT',ref_seq:2,verdict:'LEGIT'})).body.decision).toBe('ACK')
+  const receiver = {...payment(initial,4,50),account_id:'A-2',customer:{...transfer.customer,id:'C-2'}}
+  expect((await send(receiver)).body.decision).toBe('HOLD')
+  expect((await send(receiver)).body.balance_after).toBe(0)
+  await send({...payment(initial,5),type:'ANALYST_VERDICT',ref_seq:2,verdict:'LEGIT'})
+  expect((await send({...receiver,seq:6})).body.reason_codes).toEqual(['INSUFFICIENT_FUNDS'])
+  const rules = {...initial.config.rules,rules:[{id:'freeze',priority:1,enabled:true,text:"If all of an empty list of conditions are met, which is always true, decline it as mule activity and freeze the account, and don't check any further rules."}]}
+  await send({...payment(initial,7),type:'RULES_UPDATE',rules})
+  expect((await send(payment(initial,8))).body.actions).toEqual([{type:'FREEZE',account_id:transfer.account_id}])
+  await evictDurableObject(stub)
+  expect((await send(payment(initial,9))).body.reason_codes).toEqual(['ACCOUNT_FROZEN'])
+})

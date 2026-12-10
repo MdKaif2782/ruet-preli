@@ -74,6 +74,31 @@ describe('comparison operators and values', () => {
   })
 })
 
+describe('event fields and built-in paraphrases', () => {
+  for (const [name, description] of Object.entries(EVENT_FACTS)) {
+    it(name, () => {
+      expect(rule(description + ' is missing or null').when).toEqual(leaf(name,'is_missing',null))
+    })
+  }
+  it.each([
+    ['what the customer could still spend just before this event', 'account.balance'],
+    ['the hour a clock in Dhaka showed when the event happened', 'txn.hour'],
+    ["whether the payment location matches the customer's home city", 'txn.geo_is_home'],
+    ["the amount as a percentage of the customer's average monthly outgoing amount", 'txn.amount_pct_of_monthly_avg'],
+    ['whether the payee is new', 'counterparty.is_new'],
+    ['how many calendar days ago this customer first paid this payee', 'counterparty.first_seen_days'],
+    ['whether the analysts have confirmed this payee as a fraudster', 'counterparty.confirmed_fraud'],
+    ['full minutes since this customer last added this payee as a beneficiary', 'counterparty.mins_since_beneficiary_add'],
+  ])('%s', (phrase, fact) => {
+    expect(rule(phrase + ' is missing or null').when).toEqual(leaf(fact,'is_missing',null))
+  })
+  it('protects published enum lists from logical splitting', () => {
+    expect(rule('the transfer rail is one of RTGS, NPSB and BEFTN').when).toEqual(leaf('event.rail','in',['RTGS','NPSB','BEFTN']))
+    expect(rule('the customer segment is none of elderly and student').when).toEqual(leaf('event.customer.segment','not_in',['ELDERLY','STUDENT']))
+    expect(rule('the event type is one of transfer, card payment or bill payment').when).toEqual(leaf('event.type','in',['TRANSFER','CARD_TXN','BILL_PAY']))
+  })
+})
+
 describe('nested condition grammar', () => {
   it('respects nested both and either and negation', () => {
     expect(rule('both the amount is more than 100 and either the memo equals "A" or it is not the case that the merchant category is missing or null').when)
@@ -130,6 +155,7 @@ describe('every historical feature has a semantic phrase', () => {
       }
       const condition = rule(phrase + ' is missing or null').when
       expect(condition).toEqual(leaf(name,'is_missing',null))
+      expect(rule(phrase + ' is at least 3').when).toEqual(leaf(name,'gte',3))
     })
   }
 })
@@ -186,5 +212,58 @@ describe('strict evaluator', () => {
     const first = compileRuleset(input)
     first.rules[0].enabled = false
     expect(compileRuleset(input).rules[0].enabled).toBe(true)
+  })
+})
+
+describe('feature thresholds are distinct from historical filters', () => {
+  it.each([100,10000])('retains an unfiltered outgoing sum with threshold %s', (value) => {
+    const phrase = 'the sum of amounts among earlier outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the same account in the 30 minutes before this event'
+    expect(rule(phrase + ' is at least ' + value).when).toEqual(leaf('f.out_sum_30m','gte',value))
+  })
+  it('extracts a threshold before the filtered feature phrase', () => {
+    expect(rule('there are at least 3 earlier transfers or MFS cash-outs on the same device whose amount is at least 10000 in the 60 minutes before this event').when)
+      .toEqual(leaf('f.dev_big_60m','gte',3))
+  })
+  it('handles a feature filter that uses equality', () => {
+    expect(rule('the number of earlier logins of the same device whose success equals false in the 30 minutes before this event is at least 2').when)
+      .toEqual(leaf('f.dev_fail_30m','gte',2))
+  })
+})
+
+describe('independent desk paraphrases', () => {
+  it.each([
+    ["the customer last swapped their SIM 15 minutes ago or less", 'f.mins_since_sim_swap', 'lte', 15],
+    ["the customer last changed devices 5 minutes ago or less", 'f.mins_since_device_change', 'lte', 5],
+    ["the customer last reset their password 7 minutes ago or less", 'f.mins_since_reset', 'lte', 7],
+    ["the customer last successfully logged in 12 minutes ago or less", 'f.mins_since_login', 'lte', 12],
+    ["the customer last failed to log in 13 minutes ago or less", 'f.mins_since_fail', 'lte', 13],
+    ["the customer has failed to log in at least 3 times in the past 30 minutes", 'f.failed_logins_30m', 'gte', 3],
+    ["there were at least 4 failed logins on this device in the last 30 minutes", 'f.dev_fail_30m', 'gte', 4],
+    ["this account has made 3 or more bill payments during the preceding 20 minutes", 'f.bills_20m', 'gte', 3],
+    ["the largest earlier card payment on this card in the previous 30 minutes is more than 900", 'f.card_max_30m', 'gt', 900],
+    ["the total amount of earlier transfers or logins by the same customer during the last 60 minutes is at least 800", 'f.cust_amt_60m', 'gte', 800],
+    ["the number of distinct customers using the same device for logins or transfers in the last 60 minutes is at least 3", 'f.dev_people_60m', 'gte', 3],
+    ["the number of different devices this customer used for logins in the last 60 minutes is more than 2", 'f.devices_60m', 'gt', 2],
+    ["the number of different source accounts transferring to this payee in the last 60 minutes is at least 2", 'f.payers_60m', 'gte', 2],
+    ["the number of different source accounts transferring to this payee in the last 15 minutes including this transfer is at least 2", 'f.senders_15m', 'gte', 2],
+    ["the memo on this account's latest transfer equals \"Cash\"", 'f.last_memo', 'eq', 'Cash'],
+    ["the method of the customer's latest password reset equals \"CALL_CENTER\"", 'f.last_reset_method', 'eq', 'CALL_CENTER'],
+    ["the new device from this customer's latest device change equals \"D-new\"", 'f.new_device', 'eq', 'D-new'],
+    ["the customer has never paid this payee before", 'counterparty.is_new', 'eq', true],
+    ["the payee has been confirmed as a fraudster by the analysts", 'counterparty.confirmed_fraud', 'eq', true],
+    ["the number of calendar days since this customer first paid the payee is less than 7", 'counterparty.first_seen_days', 'lt', 7],
+  ] as const)('%s', (text, fact, op, value) => {
+    expect(rule(text).when).toEqual(leaf(fact,op,value))
+  })
+  it('supports outcome first with continuation in a separate sentence', () => {
+    const actual = compileRule({id:'R',priority:0,enabled:true,text:'Hold it for the analysts as a social engineering scam when both the customer is elderly and the amount is at least 10000 Taka. Once that matches, keep checking the rest.'})
+    expect(actual.when).toEqual({all:[leaf('event.customer.segment','eq','ELDERLY'),leaf('event.amount','gte',10000)]})
+    expect(actual.then).toEqual({decision:'HOLD',reason:'SOCIAL_ENGINEERING_SCAM',freeze:false})
+    expect(actual.stop).toBe(false)
+  })
+  it('supports five levels of explicitly paired nesting', () => {
+    const actual = rule('both the amount is at least 1 and either the memo equals "a" or both the amount is less than 10 and either the memo equals "b" or both the amount is at least 2 and the memo equals "c"').when
+    expect(evaluateCondition(actual, {'event.amount':5,'event.memo':'c'})).toBe(true)
+    expect(evaluateCondition(actual, {'event.amount':10,'event.memo':'c'})).toBe(false)
   })
 })
