@@ -11,3 +11,7 @@ After 22:00: no commits and no deploys.
 ## Performance phase (19:02)
 
 Done: placement and location-hint experiments (probe Worker deleted); default configuration kept; PERFORMANCE_REPORT.md, scripts/bench.mjs, scripts/load.mjs added. Deployment unchanged (e49313b7).
+
+## VPS deployment (19:20)
+
+Done: second deployment at preli-triplets.cseju.cloud (systemd service ruet-preli-triplets, port 3777); Worker deployment left as it was. Open: whether to switch the DNS record to "DNS only", and which URL to submit.

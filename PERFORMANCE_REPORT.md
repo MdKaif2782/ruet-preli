@@ -104,3 +104,27 @@ npm run grade -- https://ruet-preli-triplets.cseju.cloud
 ```
 
 Each run creates isolated `bench-` or `load-` sessions and does not touch other sessions' state.
+
+## Self-hosted deployment (VPS), added 19:20
+
+A second deployment runs at <https://preli-triplets.cseju.cloud> on a shared VPS in Mumbai (Node 22, one SQLite file per session, systemd, nginx). It runs the same `NightSession` and rule code, bundled with a small storage adapter (`server/`). The Cloudflare Worker deployment is unchanged and still live.
+
+Two runs of `scripts/bench.mjs` per route, 729 `/decide` requests each, from Dhaka. Values in ms, shown as run 1 / run 2.
+
+| Route | Warm sequential p50 | p95 | New session p50 | Bursts p50 | Bursts p95 | Fresh-connection `/health` p50 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cloudflare Worker | 82 / 81 | 100 / 100 | 484 / 482 | 264 / 208 | 415 / 303 | 34 / 29 |
+| VPS through Cloudflare proxy | 88 / 88 | 104 / 108 | 114 / 108 | 261 / 305 | 341 / 378 | 116 / 112 |
+| VPS direct (proxy bypassed) | 55 / 58 | 61 / 68 | 66 / 94 | 134 / 189 | 221 / 347 | 165 / 171 |
+
+- The VPS creates a session far faster than a Durable Object.
+- Going direct is fastest on a reused connection and slowest on a fresh one, because the TLS handshake travels to Mumbai.
+- The proxied route is what is configured now.
+
+Load test (273 requests): VPS proxied p50 156, p95 375, max 408; Worker p50 127, p95 329, max 574.
+
+Verification on the VPS: grader 813/813, Night 0 7/7, smoke 8/8; stored replies, rules, balances and an open hold survived `systemctl restart` and `kill -9`.
+
+**Client blocking:** Cloudflare's proxy answers `403` (error 1010) to the user agent `Python-urllib`, on both proxied domains. Other common clients tested get 200. Direct connections to the VPS accept it.
+
+Deploy with `VPS_HOST=user@host server/deploy-vps.sh`. The nginx file is `server/nginx.conf`.

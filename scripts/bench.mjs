@@ -7,6 +7,10 @@ import { performance } from 'node:perf_hooks'
 const base = new URL(process.argv[2] ?? 'https://ruet-preli-triplets.cseju.cloud')
 const rounds = Number(process.argv[3] ?? 3)
 const night = JSON.parse(fs.readFileSync(new URL('../specs/Night_Watch_Night_0.json', import.meta.url)))
+// RESOLVE=<ip> connects to that address (skipping DNS and any proxy) while keeping the host name.
+const lookup = process.env.RESOLVE
+  ? (_host, options, done) => (options.all ? done(null, [{ address: process.env.RESOLVE, family: 4 }]) : done(null, process.env.RESOLVE, 4))
+  : undefined
 const agent = new https.Agent({ keepAlive: true, maxSockets: 40 })
 
 function post(path, body, options = {}) {
@@ -15,7 +19,7 @@ function post(path, body, options = {}) {
     const started = performance.now()
     const mark = {}
     const request = https.request(new URL(path, base), {
-      method: data ? 'POST' : 'GET', agent: options.agent ?? agent,
+      method: data ? 'POST' : 'GET', agent: options.agent ?? agent, lookup,
       headers: data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {},
     }, (response) => {
       mark.ttfb = performance.now() - started

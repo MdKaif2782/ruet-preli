@@ -68,3 +68,7 @@ Latencies include network transit from the development machine.
 ## Performance phase (19:01 Asia/Dhaka)
 
 No production change. Re-verified on the same deployment: 772/772 tests, grader 813/813, Night 0 7/7, smoke 8/8. Details are in PERFORMANCE_REPORT.md.
+
+## Self-hosted deployment (19:17)
+
+<https://preli-triplets.cseju.cloud>: grader 813/813, Night 0 7/7, smoke 8/8, restart and kill -9 persistence checks pass. See PERFORMANCE_REPORT.md, including the `Python-urllib` block by Cloudflare's proxy.
