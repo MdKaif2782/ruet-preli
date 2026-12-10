@@ -147,7 +147,7 @@ describe('bank pipeline', () => {
     const rules = structuredClone(state.ruleset)
     const response = processEvent(state, { seq: 2, type: 'RULES_UPDATE', rules: {
       version: 'bad', default: { decision: 'APPROVE', reason: 'NONE' },
-      rules: [{ id: 'bad', priority: 1, enabled: true, text: 'unparseable' }],
+      rules: [{ id: 'bad', priority: 1, enabled: true, text: 42 }],
     } })
     expect(response).toEqual({ status: 422, body: { error: 'COMPILATION_FAILED' } })
     expect(state.ruleset).toEqual(rules)
@@ -157,7 +157,7 @@ describe('bank pipeline', () => {
     const event = { seq: 1, type: 'SESSION_START', config: {
       ...setup().config, rules: {
         version: 'bad', default: { decision: 'HOLD', reason: 'NONE' },
-        rules: [{ id: 'bad', priority: 1, enabled: true, text: 'unparseable' }],
+        rules: [{ id: 'bad', priority: 1, enabled: true, text: 42 }],
       },
     } }
     const state = initialState(event)

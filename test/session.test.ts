@@ -95,7 +95,7 @@ test('malformed requests and unknown sessions have exact errors', async () => {
 
 test('failed compilation consumes sequence and persists default-only rules and original error', async () => {
   const initial = start()
-  initial.config.rules.rules = [{id:'broken',priority:1,enabled:true,text:'not a rule'}]
+  initial.config.rules.rules = [{id:'broken',priority:1,enabled:true,text:null}]
   const original = await send(initial)
   expect(original).toEqual({status:422,body:{error:'COMPILATION_FAILED'}})
   expect((await send(payment(initial,2))).body.balance_after).toBe(90)
@@ -143,4 +143,12 @@ test('open INTERNAL holds, captures, freezes and cached responses survive evicti
   expect((await send(payment(initial,8))).body.actions).toEqual([{type:'FREEZE',account_id:transfer.account_id}])
   await evictDurableObject(stub)
   expect((await send(payment(initial,9))).body.reason_codes).toEqual(['ACCOUNT_FROZEN'])
+})
+
+test('a re-delivered copy with another received_at replays the first response', async () => {
+  const initial = start()
+  await send(initial)
+  const first = await send(payment(initial,2))
+  expect(await send({...payment(initial,2),received_at:'2026-12-10T23:59:59+06:00'})).toEqual(first)
+  expect((await send({...payment(initial,2,11)})).body).toEqual({error:'PAYLOAD_MISMATCH'})
 })

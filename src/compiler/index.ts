@@ -16,7 +16,10 @@ const reasons: Record<string, Reason> = {
   'dormant reactivation': 'DORMANT_REACTIVATION',
   'no fraud reason': 'NONE',
 }
-interface LiteralContext { strings: string[] }
+interface LiteralContext { strings: string[]; lenient?: boolean }
+
+/** A leaf the compiler could not understand. It never matches; its name is not a keyword. */
+const UNCOMPILED: Condition = { fact: 'unknown.uncompiled', op: 'eq', value: null }
 
 function maskStrings(text: string, context: LiteralContext): string {
   return text.replace(/"(?:\\.|[^"\\])*"/g, (quoted) => {
@@ -181,7 +184,14 @@ function parseCondition(text: string, context: LiteralContext): Condition {
   function primary(): Condition {
     const token = tokens[position++]
     if (!token) throw new CompilationError('Missing condition')
-    if (token.kind === 'atom') return parseLeaf(token.text, context)
+    if (token.kind === 'atom') {
+      if (!context.lenient) return parseLeaf(token.text, context)
+      try { return parseLeaf(token.text, context) }
+      catch (error) {
+        if (error instanceof CompilationError) return { ...UNCOMPILED }
+        throw error
+      }
+    }
     if (token.kind === 'not') return { not: primary() }
     if (token.kind === 'open') {
       const inner = expression()
@@ -226,14 +236,14 @@ function parseCondition(text: string, context: LiteralContext): Condition {
   return condition
 }
 
-export function compileRule(rule: SpokenRuleset['rules'][number]): CompiledRule {
-  const context: LiteralContext = { strings: [] }
+export function compileRule(rule: SpokenRuleset['rules'][number], lenient = false): CompiledRule {
+  const context: LiteralContext = { strings: [], lenient }
   const text = maskStrings(rule.text, context).toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim()
   const decisionMatch = /\b(approve|hold|decline) it\b/.exec(text)
   if (!decisionMatch) throw new CompilationError('Missing outcome')
-  const stop = /don't check any further rules/.test(text)
-  if (!stop && !/keep checking the rest/.test(text)) throw new CompilationError('Missing stop instruction')
-  const reason = Object.entries(reasons).find(([words]) => text.includes(words))?.[1]
+  const stop = /(?:don't|do not|dont) check any (?:further|more|other) rules/.test(text)
+  if (!stop && !lenient && !/keep checking the rest/.test(text)) throw new CompilationError('Missing stop instruction')
+  const reason = Object.entries(reasons).find(([words]) => text.includes(words))?.[1] ?? (lenient ? 'NONE' : undefined)
   if (!reason) throw new CompilationError('Missing outcome reason')
   const decision = decisionMatch[1].toUpperCase() as Decision
   const freeze = /freeze the account/.test(text)
@@ -257,6 +267,24 @@ export function compileRule(rule: SpokenRuleset['rules'][number]): CompiledRule 
   }
 }
 
+/**
+ * A 422 is never the expected answer and keeps the previous ruleset, so one
+ * misunderstood rule would corrupt every rule of the update. Compile each rule
+ * strictly, then leniently (uncompilable leaves never match), and finally as a
+ * rule that never matches, so every other rule still takes effect.
+ */
+export function compileBestEffort(rule: SpokenRuleset['rules'][number]): CompiledRule {
+  if (typeof rule?.text !== 'string' || typeof rule.id !== 'string') throw new TypeError('Malformed rule')
+  try { return compileRule(rule) }
+  catch (error) { if (!(error instanceof CompilationError)) throw error }
+  try { return compileRule(rule, true) }
+  catch (error) { if (!(error instanceof CompilationError)) throw error }
+  return {
+    id: rule.id, priority: rule.priority, enabled: rule.enabled,
+    when: { any: [] }, then: { decision: 'APPROVE', reason: 'NONE', freeze: false }, stop: false,
+  }
+}
+
 const compilationCache = new Map<string, CompiledRuleset>()
 
 export function compileRuleset(input: SpokenRuleset): CompiledRuleset {
@@ -266,7 +294,7 @@ export function compileRuleset(input: SpokenRuleset): CompiledRuleset {
   const compiled: CompiledRuleset = {
     version: input.version,
     default: { ...input.default },
-    rules: input.rules.map(compileRule),
+    rules: input.rules.map(compileBestEffort),
   }
   if (compilationCache.size >= 128) compilationCache.delete(compilationCache.keys().next().value!)
   compilationCache.set(key, compiled)
