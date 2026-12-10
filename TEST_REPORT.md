@@ -64,3 +64,7 @@ Latencies include network transit from the development machine.
 - A nested list that is not the last item of a counted list has no defined end in the specification, so it may group differently from what the desk meant.
 - Rules that compare one fact with another are outside the language and do not compile.
 - Assumptions for ambiguities (multiple matching rules, gap timer start, very large integers) are listed in FINAL_AUDIT.md.
+
+## Performance phase (19:01 Asia/Dhaka)
+
+No production change. Re-verified on the same deployment: 772/772 tests, grader 813/813, Night 0 7/7, smoke 8/8. Details are in PERFORMANCE_REPORT.md.

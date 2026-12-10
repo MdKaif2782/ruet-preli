@@ -7,3 +7,7 @@ Code commit deployed: 6459483.
 Remaining (human): record the explanation video and submit the base URL, repository and video before 22:00 Asia/Dhaka.
 
 After 22:00: no commits and no deploys.
+
+## Performance phase (19:02)
+
+Done: placement and location-hint experiments (probe Worker deleted); default configuration kept; PERFORMANCE_REPORT.md, scripts/bench.mjs, scripts/load.mjs added. Deployment unchanged (e49313b7).
