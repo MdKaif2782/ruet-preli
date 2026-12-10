@@ -71,7 +71,7 @@ export function eventTypesIn(text: string): string[] {
 }
 
 function temporalFeature(text: string): string | undefined {
-  if (!/latest|last|since|ago|elapsed|minutes.*passed/.test(text)) return undefined
+  if (!/latest|last|most recent|since|ago|elapsed|minutes.*passed/.test(text)) return undefined
   if (/memo/.test(text)) return /cash.out/.test(text) ? 'f.last_out_memo' : 'f.last_memo'
   if (/reset/.test(text) && /method|\bhow\b|\bvia\b|\bthrough\b|done by|\bby zq\d+z|\bby (?:sms|call)/.test(text) && !/minutes|\bago\b/.test(text)) return 'f.last_reset_method'
   if (/device/.test(text) && /(?:new device|device.*(?:moved|changed) to)/.test(text) && !/minutes|ago|since/.test(text)) return 'f.new_device'
@@ -97,7 +97,7 @@ export function resolveFact(phrase: string): string {
     if (/outgoing/.test(text)) types.push(...['TRANSFER','MFS_CASHOUT','CARD_TXN','BILL_PAY'])
     let operation = /largest|maximum|biggest|highest|max\b/.test(text) ? 'max'
       : /\bsum\b|summed|total (?:of|amount|value|taka|sent|paid)|combined (?:amount|value|total)|how much|added up|in total|totall?ing/.test(text) && !/total number/.test(text) ? 'sum'
-      : /different|distinct|unique/.test(text) ? 'distinct' : 'count'
+      : /different|distinct|unique|separate/.test(text) ? 'distinct' : 'count'
     let key = /same device|this device|that device|device has|device's|on (?:the|this) device/.test(text) ? 'device_id'
       : /same card|this card|that card|card has|card's|on (?:the|this) card/.test(text) ? 'card_id'
       : /same payee|this payee|that payee|same recipient|this recipient|payee account|payee's account|to (?:the|this) payee|same counterparty|this counterparty/.test(text) ? 'counterparty.account_id'
@@ -112,8 +112,8 @@ export function resolveFact(phrase: string): string {
     const include = !excluded && /(?:including|include|includes|included|counting|counts|plus|with) (?:this|the current|the present)|current (?:event|one) (?:also )?counts|(?:this|the current) (?:one|event|payment|transfer|cash-out|card payment|bill payment|login) (?:is |being )?(?:also )?(?:included|counted|counts)/.test(text)
     const failed = /fail|unsuccessful|success equals false|did not (?:work|succeed)/.test(text)
     const newPayee = /never (?:been )?paid|new payee|payees? (?:they|it|the customer|this customer) (?:had|has) never|first.seen.*(?:missing|null)/.test(text)
-    const big = /(?:whose (?:event\.)?amount (?:is )?|(?:cash.outs?|transfers?|payments?) (?:each )?of |worth )(?:at least 10000|10000 (?:taka )?or more)/.test(text)
-    const small = /(?:whose (?:event\.)?amount (?:is )?|(?:card )?payments? (?:each )?of |charges? of |worth )(?:at most 100|no more than 100|100 (?:taka )?or less)/.test(text)
+    const big = /(?:whose (?:event\.)?amount (?:is )?|with an amount (?:of )?|(?:cash.outs?|transfers?|payments?) (?:each )?of |worth )(?:at least 10000|10000 (?:taka )?or more)/.test(text)
+    const small = /(?:whose (?:event\.)?amount (?:is )?|with an amount (?:of )?|(?:card )?payments? (?:each )?of |charges? of |worth )(?:at most 100|no more than 100|100 (?:taka )?or less)/.test(text)
     const filterMatches = (definition: typeof FEATURE_DEFINITIONS[string]) => {
       if (definition.filter?.op === 'is_missing') return newPayee
       if (definition.filter?.op === 'gte') return big
@@ -130,7 +130,7 @@ export function resolveFact(phrase: string): string {
     const exact = base.filter(([, definition]) => definition.key === key && Boolean(definition.includeCurrent) === include)
     if (exact.length === 1) return exact[0][0]
     const byKey = base.filter(([, definition]) => definition.key === key)
-    if (byKey.length === 1 && !(excluded && byKey[0][1].includeCurrent)) return byKey[0][0]
+    if (byKey.length === 1 && !(excluded && byKey[0][1].includeCurrent) && !(include && !byKey[0][1].includeCurrent)) return byKey[0][0]
     const byInclude = base.filter(([, definition]) => Boolean(definition.includeCurrent) === include)
     if (byInclude.length === 1) return byInclude[0][0]
     if (base.length === 1 && !(excluded && base[0][1].includeCurrent) && !(include && !base[0][1].includeCurrent)) return base[0][0]

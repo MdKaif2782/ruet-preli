@@ -1,5 +1,5 @@
 import type { CompiledRule, CompiledRuleset, Condition, Decision, Operator, Reason, SpokenRuleset } from './types.ts'
-import { enumValue, resolveFact } from './phrases.ts'
+import { enumValue, EVENT_NAMES, resolveFact } from './phrases.ts'
 
 export class CompilationError extends Error {
   constructor(message = 'Cannot compile rule text') {
@@ -59,7 +59,7 @@ function parseLeaf(source: string, context: LiteralContext): Condition {
   if (fact.startsWith('f.')) {
     text = text
       .replace(/whose (?:event\.)?success equals false/g, '')
-      .replace(/whose (?:event\.)?amount (?:is )?(?:at least 10000|10000 (?:taka )?or more|at most 100|no more than 100|100 (?:taka )?or less)/g, '')
+      .replace(/(?:whose (?:event\.)?amount (?:is )?|with an amount (?:of )?)(?:at least 10000|10000 (?:taka )?or more|at most 100|no more than 100|100 (?:taka )?or less)/g, '')
       .replace(/whose (?:event\.)?(?:counterparty\.)?first.seen is missing or null/g, '')
   }
   if (/\b(?:is|are) missing or null$/.test(text)) return { fact, op: 'is_missing', value: null }
@@ -89,7 +89,7 @@ function parseLeaf(source: string, context: LiteralContext): Condition {
   const numericComparisons = [...text.matchAll(/(at least|no less than|no more than|at most|more than|less than|fewer than|greater than)\s+(-?\d+)|(-?\d+)((?:\s+(?!or\b)[a-z][a-z'-]*){0,3})\s+(or more|or less|or fewer|or greater|or higher|or lower)/g)]
   const numeric = numericComparisons.filter((match) => {
     const prefix = text.slice(0, match.index)
-    return !fact.startsWith('f.') || !/(?:whose (?:event\.)?amount (?:is )?|cash.outs? of |payments? of )$/.test(prefix)
+    return !fact.startsWith('f.') || !/(?:whose (?:event\.)?amount (?:is )?|with an amount (?:of )?|cash.outs? of |payments? of )$/.test(prefix)
   }).at(-1)
   if (numeric) {
     const phrase = numeric[1] ?? numeric[5]
@@ -124,7 +124,13 @@ const CURRENT_EVENT_PHRASE = "(?:and |but )?(?:(?:not |without )?(?:including|co
 
 const CONTINUATION = /^(?:in|during|within|over|from|to|of|on|by|for|with|without|whose|which|that|who|where|when|is|are|was|were|has|have|had|equals?|counted|counting|including|included|excluding|not counting|measured|calculated|computed|taken|before|after|since|than|among|ignoring|plus)\b/
 
-type Token = { kind: 'atom'; text: string } | { kind: 'and' | 'or' | 'separator' | 'semi' | 'all' | 'any' | 'both' | 'either' | 'not' | 'open' | 'close' }
+function countOf(word?: string): string {
+  if (!word) return ''
+  const index = ['two', 'three', 'four', 'five', 'six'].indexOf(word)
+  return String(index >= 0 ? index + 2 : Number(word))
+}
+
+type Token = { kind: 'atom'; text: string } | { count?: number; kind: 'and' | 'or' | 'separator' | 'semi' | 'all' | 'any' | 'both' | 'either' | 'not' | 'open' | 'close' }
 
 function tokenizeCondition(input: string): Token[] {
   // Fact descriptions contain event enumerations and fixed phrases with conjunctions.
@@ -147,9 +153,9 @@ function tokenizeCondition(input: string): Token[] {
     .replace(/\b(transfers?|logins?|logged in|log in|mfs cash-outs?|cash-outs?|card payments?|bill payments?)\s+(?:or|and)\s+(?=(?:made |sent |did |)(?:transfers?|transferred|logins?|logged in|log in|mfs cash-outs?|cash-outs?|card payments?|bill payments?)\b)/g, '$1 plus ')
     .replace(/(?:,\s*)?once (?:that|this|it) matches[\s\S]*$/, '')
     .replace(/\b(?<!contains )(?:at least one|any one|any|either one|one or more) of (?:these|the following|(?:two|three|four|five|six|\d+) (?:things|conditions))(?: \w+){0,4}?\s*:/g, ' anygroup ')
-    .replace(/\b(?:all|each|every one|every|both) of (?:these|the following|(?:two|three|four|five|six|\d+) (?:things|conditions))(?: \w+){0,4}?\s*:/g, ' allgroup ')
+    .replace(/\b(?:all|each|every one|every|both) of (?:these|the following|(two|three|four|five|six|\d+) (?:things|conditions))(?: \w+){0,4}?\s*:/g, (_, count?: string) => ` allgroup${countOf(count)} `)
     .replace(/\b(?:all|each|every one|every) (?:these|the following)(?: \w+){0,4}?\s*:/g, ' allgroup ')
-    .replace(/\b(?:two|three|four|five|six|\d+) (?:things|conditions)(?: \w+){0,4}?\s*:/g, ' allgroup ')
+    .replace(/\b(two|three|four|five|six|\d+) (?:things|conditions)(?: \w+){0,4}?\s*:/g, (_, count?: string) => ` allgroup${countOf(count)} `)
     .replace(/\bit is not the case that\s*/g, ' notgroup ')
   const protectedParts: string[] = []
   // Lists may contain conjunctions and commas, but every literal is a separate value.
@@ -175,18 +181,19 @@ function tokenizeCondition(input: string): Token[] {
     if (atom) tokens.push({ kind: 'atom', text: atom })
     current = ''
   }
-  const separators = /\b(allgroup|anygroup|notgroup|both|either|and|or)\b|[,;]|[()]/g
+  const separators = /\b(allgroup\d*|anygroup|notgroup|both|either|and|or)\b|[,;]|[()]/g
   let offset = 0
   for (const match of text.matchAll(separators)) {
     current += text.slice(offset, match.index)
     flush()
     const word = match[0]
     const replacements: Record<string, Token['kind']> = { allgroup: 'all', anygroup: 'any', notgroup: 'not', ',': 'separator', ';': 'semi', '(': 'open', ')': 'close' }
-    const kind = replacements[word] ?? word as Token['kind']
+    const counted = /^allgroup(\d+)$/.exec(word)
+    const kind = counted ? 'all' : replacements[word] ?? word as Token['kind']
     // A comma followed by "and" is one separator.
     if ((kind === 'and' || kind === 'or') && tokens.at(-1)?.kind === 'separator') tokens.pop()
     if ((kind === 'and' || kind === 'or') && tokens.at(-1)?.kind === 'semi') { offset = match.index! + word.length; continue }
-    tokens.push({ kind } as Token)
+    tokens.push((counted ? { kind, count: Number(counted[1]) } : { kind }) as Token)
     offset = match.index! + word.length
   }
   current += text.slice(offset)
@@ -236,7 +243,7 @@ function parseCondition(text: string, context: LiteralContext): Condition {
     }
     if (token.kind === 'all' || token.kind === 'any') {
       depth++
-      const inner = expression()
+      const inner = expression(token.kind === 'all' ? token.count : undefined)
       depth--
       if (token.kind === 'all') return 'all' in inner ? inner : { all: [inner] }
       // Commas in a spoken any-list stand for OR.
@@ -251,15 +258,20 @@ function parseCondition(text: string, context: LiteralContext): Condition {
   const lead = tokens.findIndex((token) => token.kind !== 'not')
   const semicolonDepth = ['all', 'any'].includes(tokens[lead]?.kind) ? 1 : 0
   let depth = 0
-  function expression(): Condition {
+  // While the last item of a counted list is parsed, its nested list owns every remaining semicolon.
+  let absorb = 0
+  function expression(count?: number): Condition {
     const items = [primary()]
     const connectors: Token['kind'][] = []
     while (position < tokens.length && ['and', 'or', 'separator', 'semi'].includes(tokens[position].kind)) {
-      if (tokens[position].kind === 'semi' && depth > semicolonDepth) break
+      if (tokens[position].kind === 'semi' && depth > semicolonDepth && !absorb) break
       const kind = tokens[position++].kind
       connectors.push(kind === 'semi' ? 'separator' : kind)
       if (tokens[position]?.kind === 'separator') position++
+      const last = count !== undefined && items.length === count - 1
+      if (last) absorb++
       items.push(primary())
+      if (last) absorb--
     }
     if (items.length === 1) return items[0]
     const resolved = connectors.map((connector, index) => {
@@ -280,6 +292,36 @@ function parseCondition(text: string, context: LiteralContext): Condition {
   return condition
 }
 
+const OUTCOME_CLAUSE = /\b(?:approve|hold|decline) it\b(?: for the analysts)?(?:,? (?:as (?:an? )?(?:account takeover|mule activity|social engineering scam|card testing|dormant reactivation)|with no fraud reason))?/g
+const FREEZE_CLAUSE = /(?:\b(?:and|then) )?\bfreeze the account\b/g
+const STOP_CLAUSE = /(?:\bonce (?:that|this|it) matches\b,? *)?(?:\b(?:and|but) )?(?:\bthen )?\b(?:(?:don't|do not|dont) check any (?:further|more|other) rules|keep checking the rest)\b/g
+const OPENER = /^(?:if|when|whenever|in case|should|for any|for every)\b\s*/
+
+/** What is left once the outcome, freeze and stop clauses are removed is the condition. */
+function extractCondition(text: string): string {
+  const segments = text.replace(STOP_CLAUSE, ' § ').replace(OUTCOME_CLAUSE, ' § ').replace(FREEZE_CLAUSE, ' § ')
+    .split('§')
+    .map((segment) => segment
+      .replace(/^(?:\s|[,.;:]|\b(?:then|and|but)\b)+/, '')
+      .replace(/(?:\s|[,.;:]|\b(?:then|and|but|in that case)\b)+$/, ''))
+    .filter(Boolean)
+  const opened = segments.find((segment) => OPENER.test(segment))
+    ?? segments.find((segment) => /\b(?:if|when|whenever|in case)\b/.test(segment))
+  if (!opened) throw new CompilationError('Missing condition introduction')
+  const opener = OPENER.exec(opened)
+  let condition = opener ? opened.slice(opener[0].length) : opened.slice(/\b(?:if|when|whenever|in case)\b\s*/.exec(opened)!.index).replace(/^(?:if|when|whenever|in case)\s*/, '')
+  const word = opener?.[0].trim()
+  if (word === 'should') {
+    condition = condition.replace(/\bhave been\b/g, 'was').replace(/\bbe\b/g, 'is').replace(/\bhave\b/g, 'has')
+      .replace(/\bcontain\b/g, 'contains').replace(/\bequal\b(?! to)/g, 'equals')
+  }
+  // "For any transfer whose amount ..." and "an MFS cash-out of at least N" name the event kind and a fact.
+  const kinds = Object.values(EVENT_NAMES).flat().join('|')
+  if (word === 'for any' || word === 'for every') condition = condition.replace(new RegExp(`^(${kinds}) whose `), 'it is a $1 and the ')
+  condition = condition.replace(new RegExp(`^((?:it'?s|it is|this is) an? (?:${kinds})) whose (?!(?:event\\.)?success)`), '$1 and the ')
+  return condition.replace(new RegExp(`^((?:it'?s|it is|this is) an? (?:${kinds})) of ((?:at least|no more than|more than|less than|at most) \\d+|\\d+(?: taka)? or (?:more|less))`), '$1 and the amount is $2')
+}
+
 export function compileRule(rule: SpokenRuleset['rules'][number], lenient = false): CompiledRule {
   const context: LiteralContext = { strings: [], lenient }
   const text = maskStrings(rule.text, context).toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim()
@@ -295,16 +337,7 @@ export function compileRule(rule: SpokenRuleset['rules'][number], lenient = fals
   if (!reason) throw new CompilationError('Missing outcome reason')
   const decision = decisionMatch[1].toUpperCase() as Decision
   const freeze = /freeze the account/.test(text)
-  let conditionText: string
-  const introducer = /\b(?:if|when)\b/.exec(text)
-  if (!introducer) throw new CompilationError('Missing condition introduction')
-  if (introducer.index < decisionMatch.index) {
-    conditionText = text.slice(introducer.index + introducer[0].length, decisionMatch.index)
-      .replace(/(?:,?\s*then|,|\.)\s*$/, '')
-  } else {
-    conditionText = text.slice(introducer.index + introducer[0].length)
-      .replace(/(?:[.,]?\s*(?:and )?(?:once (?:that|this|it) matches,?\s*)?)(?:don't check any further rules|keep checking the rest)[\s\S]*$/, '')
-  }
+  const conditionText = extractCondition(text)
   return {
     id: rule.id,
     priority: rule.priority,
