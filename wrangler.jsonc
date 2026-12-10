@@ -27,5 +27,21 @@
       "binding": "STORAGE",
       "bucket_name": "ruet-preli-triplets-storage"
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SESSIONS",
+        "class_name": "NightSession"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "NightSession"
+      ]
+    }
   ]
 }

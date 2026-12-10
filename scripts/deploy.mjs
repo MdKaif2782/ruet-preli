@@ -3,6 +3,9 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { parseEnv } from 'node:util'
 
 async function main() {
+  if (Date.now() >= Date.parse('2026-12-10T22:00:00+06:00')) {
+    throw new Error('The contest deadline has passed. Deployment is locked for evaluation.')
+  }
   const args = process.argv.slice(2)
   const [mode = 'deploy'] = args
   if (args.length > 1 || !['deploy', 'migrate', 'provision'].includes(mode)) {
@@ -116,6 +119,7 @@ async function main() {
 
   if (mode === 'provision') return
   wrangler('d1', 'migrations', 'apply', 'DB', '--remote')
+  if (Date.now() >= Date.parse('2026-12-10T22:00:00+06:00')) throw new Error('Contest deployment deadline has passed')
   wrangler('deploy')
 }
 

@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { decideRoutes } from './api/decide.ts'
+export { NightSession } from './session/object.ts'
 import { statusRoutes } from './routes/status.ts'
 
 const app = new Hono<{ Bindings: Env }>()
@@ -15,7 +17,7 @@ app.use('*', async (c, next) => {
   })
 })
 
-app.use('*', cors({ allowMethods: ['GET', 'HEAD', 'OPTIONS'] }))
+app.use('*', cors({ allowMethods: ['GET', 'HEAD', 'POST', 'OPTIONS'] }))
 
 app.onError((_error, c) => {
   console.error('Unhandled request error')
@@ -24,5 +26,6 @@ app.onError((_error, c) => {
 
 app.notFound((c) => c.json({ status: 'error', message: 'Not found' }, 404))
 app.route('/', statusRoutes)
+app.route('/', decideRoutes)
 
 export default app

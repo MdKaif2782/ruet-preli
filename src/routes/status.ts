@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 export const statusRoutes = new Hono<{ Bindings: Env }>()
 
 statusRoutes.get('/health', (c) => {
-  return c.json({ status: 'healthy', service: 'ruet-preli-triplets' })
+  return c.json({ status: 'ok' })
 })
 
 statusRoutes.get('/hello', async (c) => {

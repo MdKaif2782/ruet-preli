@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from 'vitest'
 import app from '../src/index.ts'
 
 function bindings(options: { databaseFails?: boolean; storageFails?: boolean; databaseValue?: number } = {}) {
@@ -35,7 +35,7 @@ test('GET /health reports liveness without touching either binding', async () =>
   const { env, calls } = bindings({ databaseFails: true, storageFails: true })
   const response = await app.request('/health', {}, env)
   assert.equal(response.status, 200)
-  assert.deepEqual(await response.json(), { status: 'healthy', service: 'ruet-preli-triplets' })
+  assert.deepEqual(await response.json(), { status: 'ok' })
   assert.deepEqual(calls, { database: 0, storage: 0 })
 })
 
