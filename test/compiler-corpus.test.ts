@@ -493,11 +493,11 @@ const CASES: Case[] = [
   { text: 'If the event is a password reset, hold it as an account takeover and keep checking the rest.',
     when: L('event.type', 'eq', 'PASSWORD_RESET'), then: then('HOLD', 'ACCOUNT_TAKEOVER'), stop: GO },
   { text: 'If the event type is one of device change and analyst verdict, hold it as an account takeover and keep checking the rest.',
-    when: L('event.type', 'in', ['DEVICE_CHANGE', 'ANALYST_VERDICT']), then: then('HOLD', 'ACCOUNT_TAKEOVER'), stop: GO, knownFailure: true },
+    when: L('event.type', 'in', ['DEVICE_CHANGE', 'ANALYST_VERDICT']), then: then('HOLD', 'ACCOUNT_TAKEOVER'), stop: GO },
   { text: 'If the event is a login and whether the login worked equals false, hold it as an account takeover and keep checking the rest.',
     when: all(L('event.type', 'eq', 'LOGIN'), L('event.success', 'eq', false)), then: then('HOLD', 'ACCOUNT_TAKEOVER'), stop: GO },
   { text: 'If the event type is analyst verdict, hold it as an account takeover and keep checking the rest.',
-    when: L('event.type', 'eq', 'ANALYST_VERDICT'), then: then('HOLD', 'ACCOUNT_TAKEOVER'), stop: GO, knownFailure: true },
+    when: L('event.type', 'eq', 'ANALYST_VERDICT'), then: then('HOLD', 'ACCOUNT_TAKEOVER'), stop: GO },
   { text: "If the customer's age band is one of 60+ and 46-59, hold it as a social engineering scam and keep checking the rest.",
     when: L('event.customer.age_band', 'in', ['60+', '46-59']), then: then('HOLD', 'SOCIAL_ENGINEERING_SCAM'), stop: GO },
   { text: "If the number of days since the customer's account was opened is 7 or less, and the number of days since the customer was last active before tonight is 90 or more, hold it as a dormant reactivation and keep checking the rest.",
@@ -516,9 +516,9 @@ const CASES: Case[] = [
     when: L('f.small_card_10m', 'gte', 5), then: then('DECLINE', 'CARD_TESTING'), stop: STOP },
   // "paid before" is the boolean said as false, not a negation (negation is only ever "it is not the case that").
   { text: "Hold it as mule activity if it's a transfer to a payee they have paid before and the amount is at least 100000, and keep checking the rest.",
-    when: all(L('counterparty.is_new', 'eq', false), L('event.amount', 'gte', 100000)), then: then('HOLD', 'MULE_ACTIVITY'), stop: GO, knownFailure: true },
+    when: all(L('counterparty.is_new', 'eq', false), L('event.amount', 'gte', 100000)), then: then('HOLD', 'MULE_ACTIVITY'), stop: GO },
   { text: 'If this customer has paid the payee before, approve it with no fraud reason and keep checking the rest.',
-    when: L('counterparty.is_new', 'eq', false), then: then('APPROVE', 'NONE'), stop: GO, knownFailure: true },
+    when: L('counterparty.is_new', 'eq', false), then: then('APPROVE', 'NONE'), stop: GO },
   { text: 'If whether the payee is new equals false, approve it with no fraud reason and keep checking the rest.',
     when: L('counterparty.is_new', 'eq', false), then: then('APPROVE', 'NONE'), stop: GO },
   { text: "If the event was not made in the customer's usual city or district and the amount is more than 30000, hold it as an account takeover and keep checking the rest.",
@@ -536,7 +536,7 @@ const CASES: Case[] = [
   { text: "Decline it as an account takeover and don't check any further rules if three things: whether the login worked equals true; the customer has failed to log in at least 3 times in the 20 minutes before this event; and the number of different devices among earlier logins by the same customer in the 60 minutes before this one is at least 2.",
     when: all(L('event.success', 'eq', true), L('f.failed_logins_20m', 'gte', 3), L('f.devices_60m', 'gte', 2)), then: then('DECLINE', 'ACCOUNT_TAKEOVER'), stop: STOP },
   { text: 'If it is not the case that all of these: the amount is at least 10; the memo is missing or null, then approve it with no fraud reason and keep checking the rest.',
-    when: not(all(L('event.amount', 'gte', 10), MISSING('event.memo'))), then: then('APPROVE', 'NONE'), stop: GO, knownFailure: true },
+    when: not(all(L('event.amount', 'gte', 10), MISSING('event.memo'))), then: then('APPROVE', 'NONE'), stop: GO },
   { text: 'When either the customer is aged 18-25 or the customer is a student, and the amount is at least 50000 Taka, hold it as mule activity and keep checking the rest.',
     when: all(any(L('event.customer.age_band', 'eq', '18-25'), L('event.customer.segment', 'eq', 'STUDENT')), L('event.amount', 'gte', 50000)), then: then('HOLD', 'MULE_ACTIVITY'), stop: GO },
   { text: 'Hold it for the analysts as a dormant reactivation when the number of days since the customer was last active before tonight is 365 or more. Once that matches, keep checking the rest.',
@@ -551,7 +551,7 @@ const CASES: Case[] = [
   { text: "If the bank's analysts have not confirmed this payee as a fraudster, approve it with no fraud reason and keep checking the rest.",
     when: L('counterparty.confirmed_fraud', 'eq', false), then: then('APPROVE', 'NONE'), stop: GO },
   { text: "If the login did not work, hold it as an account takeover and keep checking the rest.",
-    when: L('event.success', 'eq', false), then: then('HOLD', 'ACCOUNT_TAKEOVER'), stop: GO, knownFailure: true },
+    when: L('event.success', 'eq', false), then: then('HOLD', 'ACCOUNT_TAKEOVER'), stop: GO },
 ]
 
 // ---------------------------------------------------------------------------

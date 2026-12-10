@@ -106,13 +106,14 @@ function parseLeaf(source: string, context: LiteralContext): Condition {
 
   const negated = /\b(?:not|isn't|wasn't|hasn't|haven't|doesn't|didn't|no longer)\b|\boutside\b|\baway from\b|\bother than\b|\bdiffer/.test(text)
   if (fact === 'counterparty.is_new') {
-    const known = /\b(?:already|previously) (?:paid|sent)|(?:has|have|had) paid (?:\w+ )?before|paid (?:\w+ )?before|known payee|existing payee|not (?:a )?new/.test(text) && !/never/.test(text)
+    const known = /\b(?:already|previously) (?:paid|sent)|\bpaid(?: \w+){0,3} before|known payee|existing payee|not (?:a )?new/.test(text) && !/never/.test(text)
     return { fact, op: 'eq', value: !known }
   }
   if (fact === 'counterparty.confirmed_fraud') return { fact, op: 'eq', value: !negated }
   if (fact === 'txn.geo_is_home') return { fact, op: 'eq', value: !negated }
-  if (fact === 'event.success') return { fact, op: 'eq', value: !/unsuccessful|failed|did not/.test(text) }
+  if (fact === 'event.success') return { fact, op: 'eq', value: !/unsuccessful|failed|did not|didn't|not succe|not work/.test(text) }
   const translated = enumValue(text.replace(/^(?:it'?s|it is|this is|the event is)\s+/, ''), fact)
+    ?? enumValue(/\b(?:is|was|are)\s+(?:a |an |the )?(.+)$/.exec(text)?.[1] ?? '', fact)
   if (translated !== undefined) return { fact, op: 'eq', value: translated }
   const trailing = /\s((?:(?:the )?(?:number|integer|string|boolean)\s+)?(?:zq\d+z|true|false|null))$/.exec(text)
   if (trailing) return { fact, op: 'eq', value: valueOf(trailing[1], fact, context) }
@@ -143,7 +144,7 @@ function tokenizeCondition(input: string): Token[] {
     .replace(/\b(?:which is|which are|which would be|that is) (?:always|never) true\b/g, '')
     .replace(/,\s*(?=[,.;]|$)/g, '')
     .replace(/\b(?:on top of both of those|on top of that)\s*/g, '')
-    .replace(/\b(transfers?|logins?|mfs cash-outs?|card payments?|bill payments?)\s+(?:or|and)\s+(?=(?:transfers?|logins?|mfs cash-outs?|card payments?|bill payments?)\b)/g, '$1 plus ')
+    .replace(/\b(transfers?|logins?|logged in|log in|mfs cash-outs?|cash-outs?|card payments?|bill payments?)\s+(?:or|and)\s+(?=(?:made |sent |did |)(?:transfers?|transferred|logins?|logged in|log in|mfs cash-outs?|cash-outs?|card payments?|bill payments?)\b)/g, '$1 plus ')
     .replace(/(?:,\s*)?once (?:that|this|it) matches[\s\S]*$/, '')
     .replace(/\b(?<!contains )(?:at least one|any one|any|either one|one or more) of (?:these|the following|(?:two|three|four|five|six|\d+) (?:things|conditions))(?: \w+){0,4}?\s*:/g, ' anygroup ')
     .replace(/\b(?:all|each|every one|every|both) of (?:these|the following|(?:two|three|four|five|six|\d+) (?:things|conditions))(?: \w+){0,4}?\s*:/g, ' allgroup ')
@@ -247,7 +248,8 @@ function parseCondition(text: string, context: LiteralContext): Condition {
   // meaning of the next explicit connector in the same list (else the previous one, else and).
   // Where both connectors occur, "and" binds tighter than "or".
   // Semicolons separate the items of the outermost list; lists nested in an item end at one.
-  const semicolonDepth = ['all', 'any'].includes(tokens[0]?.kind) ? 1 : 0
+  const lead = tokens.findIndex((token) => token.kind !== 'not')
+  const semicolonDepth = ['all', 'any'].includes(tokens[lead]?.kind) ? 1 : 0
   let depth = 0
   function expression(): Condition {
     const items = [primary()]
