@@ -16,7 +16,8 @@
     "deploy": "./deploy.sh",
     "test:watch": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false CLOUDFLARE_INCLUDE_PROCESS_ENV=false vitest",
     "replay": "node scripts/replay.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "grade": "node scripts/grader.mjs"
   },
   "dependencies": {
     "hono": "^5.0.1"
