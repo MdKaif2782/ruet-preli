@@ -31,7 +31,9 @@ export class NightSession extends DurableObject<Env> {
     try { event = await request.json() } catch { return Response.json({ error: 'MALFORMED_JSON' }, { status: 400 }) }
     const invalid = validateEvent(event)
     if (invalid) return Response.json({ error: invalid }, { status: 400 })
-    const payload = canonical(event)
+    // received_at is network metadata: a re-delivered copy of the same event may carry another one.
+    const { received_at: _receivedAt, ...identity } = event
+    const payload = canonical(identity)
     const cached = this.ctx.storage.sql.exec<{ payload: string; status: number; body: string }>('SELECT payload,status,body FROM responses WHERE seq=?', event.seq).toArray()[0]
     if (cached) {
       if (cached.payload !== payload) return Response.json({ error: 'PAYLOAD_MISMATCH' }, { status: 409 })
