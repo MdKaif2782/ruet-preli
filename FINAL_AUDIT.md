@@ -1,6 +1,6 @@
 # Night Watch: final specification audit
 
-Deployment: <https://ruet-preli-triplets.cseju.cloud> (Cloudflare Worker with one SQLite Durable Object per session).
+Deployment: <https://preli-triplets.cseju.cloud> (Node 22 on a VPS, one SQLite file per session). Second deployment of the same code: <https://ruet-preli-triplets.cseju.cloud> (Cloudflare Worker with one SQLite Durable Object per session).
 Audited against `specs/Night_Watch_Problem_Statement.pdf` and `specs/Night_Watch_Rule_Language.pdf`, both read in full, including the whole keyword table.
 
 Synthetic results below come from our own tests. They are not official grader scores.
@@ -64,7 +64,7 @@ Synthetic results below come from our own tests. They are not official grader sc
 
 - The compiler is a deterministic rule-based parser, not a model. Unseen phrasing outside the §1.7 conventions can still produce an unknown fact, which never matches. This is the main residual risk to the facts and rule-engine dimensions.
 - Rules that compare one fact with another fact (for example "the new device is something other than the device used") are outside the language and do not compile.
-- The service runs on Cloudflare, so availability over the 48-hour window depends on the platform and account quotas. Grader-scale traffic is far below the documented limits.
+- The primary service runs on a single VPS shared with other applications, with no swap and no Cloudflare protection in front. Availability over the 48-hour window depends on that machine. The Cloudflare Worker deployment holds separate state and is not an automatic fallback.
 
 ## Submission readiness
 

@@ -14,4 +14,6 @@ Done: placement and location-hint experiments (probe Worker deleted); default co
 
 ## VPS deployment (19:20)
 
-Done: second deployment at preli-triplets.cseju.cloud (systemd service ruet-preli-triplets, port 3777); Worker deployment left as it was. Open: whether to switch the DNS record to "DNS only", and which URL to submit.
+Done: second deployment at preli-triplets.cseju.cloud (systemd service ruet-preli-triplets, port 3777); Worker deployment left as it was. DNS record switched to "DNS only" at 19:20 (direct to the VPS); grader 813/813, Night 0 7/7, smoke passed on the public URL.
+
+Remaining (human): record the video and submit https://preli-triplets.cseju.cloud, the repository and the video before 22:00.

@@ -1,6 +1,6 @@
 # Night Watch
 
-A deterministic banking rule service for the RUET Night Watch preliminary round, hosted at <https://ruet-preli-triplets.cseju.cloud>.
+A deterministic banking rule service for the RUET Night Watch preliminary round, hosted at <https://preli-triplets.cseju.cloud> (self-hosted Node server). The same code also runs as a Cloudflare Worker at <https://ruet-preli-triplets.cseju.cloud>.
 
 ## API
 
@@ -43,6 +43,10 @@ Vitest runs pure module tests and Workers runtime integration tests. The HTTP re
 Compilation happens on SESSION_START and RULES_UPDATE. Because a 422 is never the expected answer and discards the whole update, the compiler works best-effort: a phrase it cannot read becomes a condition that never matches, and the rest of the ruleset still applies. Only a structurally malformed ruleset returns the official 422 and keeps default-only or previous rules. The compiler is deterministic and uses no external model API.
 
 ## Deployment
+
+The primary deployment is a Node 22 server on a VPS behind nginx, with one SQLite file per session (`server/`). The domain points straight at the server (DNS only, no Cloudflare proxy). Deploy it with `VPS_HOST=user@host server/deploy-vps.sh`.
+
+### Cloudflare Worker (second deployment)
 
 Set local credentials in .env using .env.example. Run npm run deploy before the contest deadline. The script loads credentials without executing the file as shell code, reuses the named project resources, applies D1 migrations and deploys the Worker and SQLite Durable Object migration.
 

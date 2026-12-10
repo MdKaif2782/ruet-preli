@@ -2,7 +2,7 @@
 
 ## 1. What it is
 
-Night Watch is a real-time rule engine for a bank. It runs on a Cloudflare Worker at ruet-preli-triplets.cseju.cloud with two endpoints, `GET /health` and `POST /decide`. Each simulated night (one `session_id`) gets its own SQLite-backed Durable Object. Nights are therefore isolated, and every request for a night is handled by one single-threaded owner of that night's state.
+Night Watch is a real-time rule engine for a bank. It runs on a Node server at preli-triplets.cseju.cloud with two endpoints, `GET /health` and `POST /decide`. Each simulated night (one `session_id`) gets its own session object with its own SQLite database. Nights are therefore isolated, and every request for a night is handled by one single-threaded owner of that night's state.
 
 ## 2. Messy delivery
 
