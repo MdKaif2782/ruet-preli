@@ -8,22 +8,22 @@ One SQLite Durable Object per session_id persists cursor, pending events and arr
 
 ## Requirements and verification
 
-- [ ] Exact health and decide contract, all response fields and system errors.
-- [ ] Every event and required field below validated before state changes.
-- [ ] Atomic balance, hold, freeze, INTERNAL credit and verdict effects in pipeline order.
-- [ ] Hourly capacity by simulated Dhaka time, retained after verdict resolution.
-- [ ] Ordered concurrent processing, timed gaps, stale rejection, duplicate replay and payload mismatch.
-- [ ] Restart-safe history, responses, pending events, rules and ledger.
+- [x] Exact health and decide contract, all response fields and system errors.
+- [x] Every event and required field below validated before state changes.
+- [x] Atomic balance, hold, freeze, INTERNAL credit and verdict effects in pipeline order.
+- [x] Hourly capacity by simulated Dhaka time, retained after verdict resolution.
+- [x] Ordered concurrent processing, timed gaps, stale rejection, duplicate replay and payload mismatch.
+- [x] Restart-safe history, responses, pending events, rules and ledger.
 - [ ] Full English compiler with quoted Unicode strings, enum translation and nested conditions.
-- [ ] Strict types, missing/null semantics, all operators, empty lists/groups and Unicode NFC substring checks.
-- [ ] Priority and code-point ID ordering, disabled/stop behavior and freeze extraction.
-- [ ] Compile only at start/update, consume and cache failures, retain defaults/old rules after failure.
-- [ ] Every keyword below implemented and tested with inclusive windows and exact grouping/current-event rules.
-- [ ] Return every referenced enabled feature/builtin even under short circuit, omit event fields.
-- [ ] Preserve all valid historical events across rules updates and decisions.
-- [ ] Vitest unit and Workers integration tests, HTTP Night 0 replay and synthetic cases.
-- [ ] 30-request concurrency, funds races, gap/late/duplicate/conflict and session isolation tests.
-- [ ] Holds, hour/midnight boundaries, fraud confirmations and repeated verdict tests.
+- [x] Strict types, missing/null semantics, all operators, empty lists/groups and Unicode NFC substring checks.
+- [x] Priority and code-point ID ordering, disabled/stop behavior and freeze extraction.
+- [x] Compile only at start/update, consume and cache failures, retain defaults/old rules after failure.
+- [x] Every keyword below implemented and tested with inclusive windows and exact grouping/current-event rules.
+- [x] Return every referenced enabled feature/builtin even under short circuit, omit event fields.
+- [x] Preserve all valid historical events across rules updates and decisions.
+- [x] Vitest unit and Workers integration tests, HTTP Night 0 replay and synthetic cases.
+- [x] 30-request concurrency, funds races, gap/late/duplicate/conflict and session isolation tests.
+- [x] Holds, hour/midnight boundaries, fraud confirmations and repeated verdict tests.
 - [ ] Public production replay and latency measurement, final section-by-section specification audit.
 - [ ] Commit and deploy before 2026-12-10 22:00 Asia/Dhaka. Keep deployed through 2026-12-12 22:00 Asia/Dhaka.
 
@@ -31,9 +31,32 @@ One SQLite Durable Object per session_id persists cursor, pending events and arr
 
 The specifications omit general multiple-match aggregation. Use highest severity DECLINE > HOLD > APPROVE, unique reasons in match order, all matched IDs. Isolate and test this policy.
 
-Payload identity uses structural JSON equality independent of object-key ordering. All supplied fields participate. A gap expires when the earliest buffered event has waited gap_timeout_ms, skipping all absent slots before it.
+Payload identity uses structural JSON equality independent of object-key ordering. All supplied fields participate. A gap expires when the oldest buffered request has waited gap_timeout_ms, skipping all absent slots before it.
 
 Numbers above 32 bits are supported. Inputs beyond JavaScript safe integers are an unresolved specification ambiguity because the PDFs provide no upper bound.
+
+## Verification evidence and final audit
+
+| Specification section | Implementation and evidence |
+| --- | --- |
+| Problem §§1–4, 6 | Session isolation and ordered processing in src/session/object.ts; concurrent session and reversed-wave integration tests |
+| Problem §5 | Public GET /health and POST /decide tested through Workers and production HTTPS |
+| Problem §7 | src/validation/index.ts; test/validation.test.ts covers all event kinds, required nested fields, types, timestamps, enums and accounts |
+| Problem §8 | Ledger/HTTP tests verify responses, every graded Night 0 field and documented validation errors |
+| Problem §9; Language §§1.1–1.3, 1.7 | Typed AST compiler, phrase resolver and independent compiler tests; unrestricted unseen English remains a coverage risk |
+| Language §1.4 | Operator tests cover strict types, missing/null, Boolean-number mismatch, Unicode normalization, empty lists and boundaries |
+| Language §§1.5–1.6, §2 | 36 event fields, 8 built-ins and 49 features; 74 feature tests including independent row expectations and 26 window boundary scenarios |
+| Language §1.8 | Compilation failures preserve defaults/previous rules, consume seq, cache 422, and survive eviction |
+| Problem §10 | test/ledger.test.ts validates credits, holds, freezes, capacity, midnight, verdicts and INTERNAL transfers |
+| Problem §§11–12 | No invented fraud rules; 30-request production funds race and sub-eight-second responses verified |
+| Problem §13 | Deployed base URL and source repository available. Explanation video and submission form completion are outside this implementation |
+| Problem §14 | scripts/replay.mjs sends wave [4,3] concurrently with a 25 ms stagger and compares every graded response field |
+
+First production deployment passed all 7 Night 0 deliveries. Measured Night 0 mean latency was 175.5 ms and maximum 555.0 ms. Production concurrency/gap smoke tests passed all eight scenarios; measured gap request was 1586.6 ms and maximum request latency was 1594.8 ms. These measurements include network transit from the development machine.
+
+The Cloudflare account reports standard usage mode. Worker bindings were read back and verified as only the project D1, R2 and SESSIONS namespace. The bundle is about 107 KiB uncompressed and Worker startup measured 3 ms. Future service availability depends on the hosting platform and account quotas. The deployment script enforces the requested contest cutoff, and no cleanup is scheduled for session state.
+
+Remaining assumptions are the multiple-match policy and safe integer range above, plus ignoring unlisted event fields while including them in duplicate-payload equality. The gap policy uses the oldest buffered arrival to avoid extending deadlines when a lower sequence arrives later.
 
 ## Complete requirements extracted from official documents
 
