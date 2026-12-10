@@ -287,7 +287,11 @@ export function compileRule(rule: SpokenRuleset['rules'][number], lenient = fals
   if (!decisionMatch) throw new CompilationError('Missing outcome')
   const stop = /(?:don't|do not|dont) check any (?:further|more|other) rules/.test(text)
   if (!stop && !lenient && !/keep checking the rest/.test(text)) throw new CompilationError('Missing stop instruction')
-  const reason = Object.entries(reasons).find(([words]) => text.includes(words))?.[1] ?? (lenient ? 'NONE' : undefined)
+  // The reason is said with the outcome: take the first one after the decision words.
+  const reasonAt = (from: number) => Object.entries(reasons)
+    .map(([words, code]) => ({ index: text.indexOf(words, from), code }))
+    .filter(({ index }) => index >= 0).sort((a, b) => a.index - b.index)[0]?.code
+  const reason = reasonAt(decisionMatch.index) ?? reasonAt(0) ?? (lenient ? 'NONE' : undefined)
   if (!reason) throw new CompilationError('Missing outcome reason')
   const decision = decisionMatch[1].toUpperCase() as Decision
   const freeze = /freeze the account/.test(text)
