@@ -64,9 +64,9 @@ function parseLeaf(source: string, context: LiteralContext): Condition {
   }
   if (/\b(?:is|are) missing or null$/.test(text)) return { fact, op: 'is_missing', value: null }
 
-  const list = /\b(contains any of these(?:,? ignoring case)?|is one of|is none of)\s*(?:these\s*)?:?\s*([\s\S]*)/.exec(text)
+  const list = /\b(contains any of(?: these)?(?:,? ignoring case)?|is one of|is none of|are one of|are none of)\s*(?:these\s*)?:?\s*([\s\S]*)/.exec(text)
   if (list) {
-    const op: Operator = list[1].startsWith('contains') ? 'contains_any' : list[1] === 'is one of' ? 'in' : 'not_in'
+    const op: Operator = list[1].startsWith('contains') ? 'contains_any' : /^(?:is|are) one of$/.test(list[1]) ? 'in' : 'not_in'
     if (/empty list/.test(list[2])) return { fact, op, value: [] }
     const items = list[2].replace(/^\[|\]$/g, '').split(/\s*(?:,|\band\b|\bor\b|\bplus\b)\s*/).filter(Boolean)
     return { fact, op, value: items.map((item) => valueOf(item, fact, context)) }
@@ -86,32 +86,44 @@ function parseLeaf(source: string, context: LiteralContext): Condition {
   }
   // The numeric threshold may precede its noun ("sent at least 2 payments").
   // Window numbers and the published feature filters belong to the fact, not the comparison.
-  const numericComparisons = [...text.matchAll(/(at least|no less than|no more than|at most|more than|less than)\s+(-?\d+)|(-?\d+)\s*(?:taka\s*|minutes?\s*(?:ago\s*)?|times?\s*)?(or more|or less)/g)]
+  const numericComparisons = [...text.matchAll(/(at least|no less than|no more than|at most|more than|less than|fewer than|greater than)\s+(-?\d+)|(-?\d+)((?:\s+(?!or\b)[a-z][a-z'-]*){0,3})\s+(or more|or less|or fewer|or greater|or higher|or lower)/g)]
   const numeric = numericComparisons.filter((match) => {
     const prefix = text.slice(0, match.index)
     return !fact.startsWith('f.') || !/(?:whose (?:event\.)?amount (?:is )?|cash.outs? of |payments? of )$/.test(prefix)
   }).at(-1)
   if (numeric) {
-    const phrase = numeric[1] ?? numeric[4]
-    const op: Operator = ['at least', 'no less than', 'or more'].includes(phrase) ? 'gte'
-      : ['no more than', 'at most', 'or less'].includes(phrase) ? 'lte'
-      : phrase === 'more than' ? 'gt' : 'lt'
-    return { fact, op, value: Number(numeric[2] ?? numeric[3]) }
+    const phrase = numeric[1] ?? numeric[5]
+    const op: Operator = ['at least', 'no less than', 'or more', 'or greater', 'or higher'].includes(phrase) ? 'gte'
+      : ['no more than', 'at most', 'or less', 'or fewer', 'or lower'].includes(phrase) ? 'lte'
+      : ['more than', 'greater than'].includes(phrase) ? 'gt' : 'lt'
+    const number = Number(numeric[2] ?? numeric[3])
+    if (!Number.isSafeInteger(number)) throw new CompilationError('Integer exceeds exact JSON number range')
+    return { fact, op, value: number }
   }
 
   const simple = /\b(?:is|was|are)\s+((?:(?:the )?(?:number|integer|string|boolean)\s+)?(?:zq\d+z|true|false|null|-?\d+))(?:\s+(?:taka|minutes?|ago))*$/.exec(text)
   if (simple) return { fact, op: 'eq', value: valueOf(simple[1], fact, context) }
 
-  if (fact === 'counterparty.is_new') return { fact, op: 'eq', value: true }
-  if (fact === 'counterparty.confirmed_fraud') return { fact, op: 'eq', value: true }
-  if (fact === 'txn.geo_is_home') return { fact, op: 'eq', value: true }
+  const negated = /\b(?:not|isn't|wasn't|hasn't|haven't|doesn't|didn't|no longer)\b|\boutside\b|\baway from\b|\bother than\b|\bdiffer/.test(text)
+  if (fact === 'counterparty.is_new') {
+    const known = /\b(?:already|previously) (?:paid|sent)|(?:has|have|had) paid (?:\w+ )?before|paid (?:\w+ )?before|known payee|existing payee|not (?:a )?new/.test(text) && !/never/.test(text)
+    return { fact, op: 'eq', value: !known }
+  }
+  if (fact === 'counterparty.confirmed_fraud') return { fact, op: 'eq', value: !negated }
+  if (fact === 'txn.geo_is_home') return { fact, op: 'eq', value: !negated }
   if (fact === 'event.success') return { fact, op: 'eq', value: !/unsuccessful|failed|did not/.test(text) }
   const translated = enumValue(text.replace(/^(?:it'?s|it is|this is|the event is)\s+/, ''), fact)
   if (translated !== undefined) return { fact, op: 'eq', value: translated }
+  const trailing = /\s((?:(?:the )?(?:number|integer|string|boolean)\s+)?(?:zq\d+z|true|false|null))$/.exec(text)
+  if (trailing) return { fact, op: 'eq', value: valueOf(trailing[1], fact, context) }
   throw new CompilationError('Condition has no recognized comparison')
 }
 
-type Token = { kind: 'atom'; text: string } | { kind: 'and' | 'or' | 'separator' | 'all' | 'any' | 'both' | 'either' | 'not' | 'open' | 'close' }
+const CURRENT_EVENT_PHRASE = "(?:and |but )?(?:(?:not |without )?(?:including|counting|excluding)|plus|with) (?:this|the current|the present) (?:one|event|transfer|payment|cash-out|mfs cash-out|card payment|bill payment|login)(?: (?:too|as well|also|itself))?|(?:this|the current) (?:one|event|transfer|payment|cash-out|mfs cash-out|card payment|bill payment|login) (?:is |being )?(?:also )?(?:included|excluded|not included|counted|not counted|counts(?: too| as well)?|does not count|doesn't count)"
+
+const CONTINUATION = /^(?:in|during|within|over|from|to|of|on|by|for|with|without|whose|which|that|who|where|when|is|are|was|were|has|have|had|equals?|counted|counting|including|included|excluding|not counting|measured|calculated|computed|taken|before|after|since|than|among|ignoring|plus)\b/
+
+type Token = { kind: 'atom'; text: string } | { kind: 'and' | 'or' | 'separator' | 'semi' | 'all' | 'any' | 'both' | 'either' | 'not' | 'open' | 'close' }
 
 function tokenizeCondition(input: string): Token[] {
   // Fact descriptions contain event enumerations and fixed phrases with conjunctions.
@@ -120,31 +132,35 @@ function tokenizeCondition(input: string): Token[] {
     .replace(/\(([^()]*)\)/g, (whole, inner: string) =>
       /transfer|cash.out|card payment|bill payment|both ends/.test(inner) && !/\bis (?:at|more|less|equal)|\bequals\b/.test(inner)
         ? inner.replace(/[,;]|\band\b|\bor\b/g, ' plus ') : whole)
-    .replace(/\bboth ends of (?:the )?(?:time )?window (?:are )?included\b/g, '')
+    .replace(/\(?\s*(?:with )?both ends(?: of (?:the |this |that )?(?:time )?window)? (?:are |being )?(?:included|inclusive|counted)\s*\)?/g, '')
+    .replace(new RegExp(',\\s*(' + CURRENT_EVENT_PHRASE + ')\\s*(?:,|(?=\\s+(?:is|are|was|equals)\\b))', 'g'), ' $1 ')
+    .replace(/,\s*,/g, ',')
     .replace(/\bcity or district\b/g, 'city plus district')
     .replace(/, or null if never/g, '')
     .replace(/\bor more\b/g, 'ormore')
     .replace(/\bor less\b/g, 'orless')
     .replace(/\bmissing or null\b/g, 'missingornull')
-    .replace(/\b(?:which is|which are) (?:always|never) true\b/g, '')
+    .replace(/\b(?:which is|which are|which would be|that is) (?:always|never) true\b/g, '')
+    .replace(/,\s*(?=[,.;]|$)/g, '')
     .replace(/\b(?:on top of both of those|on top of that)\s*/g, '')
     .replace(/\b(transfers?|logins?|mfs cash-outs?|card payments?|bill payments?)\s+(?:or|and)\s+(?=(?:transfers?|logins?|mfs cash-outs?|card payments?|bill payments?)\b)/g, '$1 plus ')
     .replace(/(?:,\s*)?once (?:that|this|it) matches[\s\S]*$/, '')
-    .replace(/\b(all of these|all the following)(?: conditions)?(?: are met| hold| apply)?\s*:/g, ' allgroup ')
-    .replace(/\b(any one of these|any of these|any of the following)(?: conditions)?(?: is met| holds| applies)?\s*:/g, ' anygroup ')
-    .replace(/\b(?:two|three|four|five|\d+) (?:things|conditions)(?: come together| are met| hold| apply)?\s*:/g, ' allgroup ')
+    .replace(/\b(?<!contains )(?:at least one|any one|any|either one|one or more) of (?:these|the following|(?:two|three|four|five|six|\d+) (?:things|conditions))(?: \w+){0,4}?\s*:/g, ' anygroup ')
+    .replace(/\b(?:all|each|every one|every|both) of (?:these|the following|(?:two|three|four|five|six|\d+) (?:things|conditions))(?: \w+){0,4}?\s*:/g, ' allgroup ')
+    .replace(/\b(?:all|each|every one|every) (?:these|the following)(?: \w+){0,4}?\s*:/g, ' allgroup ')
+    .replace(/\b(?:two|three|four|five|six|\d+) (?:things|conditions)(?: \w+){0,4}?\s*:/g, ' allgroup ')
     .replace(/\bit is not the case that\s*/g, ' notgroup ')
   const protectedParts: string[] = []
   // Lists may contain conjunctions and commas, but every literal is a separate value.
   const enumWords = [
-    'npsb', 'beftn', 'rtgs', 'internal', 'students?', 'salaried', 'business', 'elderly',
+    '18-25', '26-35', '36-45', '46-59', '60\\+', 'npsb', 'beftn', 'rtgs', 'internal', 'students?', 'salaried', 'business', 'elderly',
     'general', 'expat(?:riate)? famil(?:y|ies)', 'online', 'pos', 'point of sale',
     'fraud', 'legit(?:imate)?', 'transfers?', 'logins?', 'mfs cash-outs?', 'card payments?',
     'bill payments?', 'salary credits?', 'incoming remittances?', 'sim swaps?', 'device changes?',
     'password resets?', 'beneficiary adds?', 'analyst verdicts?',
   ].join('|')
-  const listValue = '(?:(?:the )?(?:string|number|boolean)\\s+)?(?:zq\\d+z|-?\\d+|true|false|null|' + enumWords + ')'
-  const listPattern = new RegExp('\\b(?:contains any of these(?:,? ignoring case)?|is one of|is none of)\\s*(?:these\\s*)?:?\\s*(?:(?:an? )?empty list of values|' + listValue + '(?:\\s*(?:,|and|or|plus)\\s*' + listValue + ')*)', 'g')
+  const listValue = '(?:(?:the )?(?:string|number|boolean)\\s+)?(?:zq\\d+z|' + enumWords + '|-?\\d+(?![\\d-])|true|false|null)'
+  const listPattern = new RegExp('\\b(?:contains any of(?: these)?(?:,? ignoring case)?|is one of|is none of|are one of|are none of)\\s*(?:these\\s*)?:?\\s*(?:(?:an? )?empty list of values|' + listValue + '(?:\\s*(?:,|and|or|plus)\\s*' + listValue + ')*)', 'g')
   text = text.replace(listPattern, (part) => {
     protectedParts.push(part)
     return `zp${protectedParts.length - 1}z`
@@ -164,16 +180,26 @@ function tokenizeCondition(input: string): Token[] {
     current += text.slice(offset, match.index)
     flush()
     const word = match[0]
-    const replacements: Record<string, Token['kind']> = { allgroup: 'all', anygroup: 'any', notgroup: 'not', ',': 'separator', ';': 'separator', '(': 'open', ')': 'close' }
+    const replacements: Record<string, Token['kind']> = { allgroup: 'all', anygroup: 'any', notgroup: 'not', ',': 'separator', ';': 'semi', '(': 'open', ')': 'close' }
     const kind = replacements[word] ?? word as Token['kind']
     // A comma followed by "and" is one separator.
-    if (kind === 'and' && tokens.at(-1)?.kind === 'separator') tokens.pop()
+    if ((kind === 'and' || kind === 'or') && tokens.at(-1)?.kind === 'separator') tokens.pop()
+    if ((kind === 'and' || kind === 'or') && tokens.at(-1)?.kind === 'semi') { offset = match.index! + word.length; continue }
     tokens.push({ kind } as Token)
     offset = match.index! + word.length
   }
   current += text.slice(offset)
   flush()
-  while (tokens.at(-1)?.kind === 'separator') tokens.pop()
+  while (tokens.at(-1)?.kind === 'separator' || tokens.at(-1)?.kind === 'semi') tokens.pop()
+  // A comma-delimited phrase that starts with a preposition, relative word or verb continues
+  // the fact description or comparison before it ("..., in the 60 minutes before this event, is at least 2").
+  for (let index = tokens.length - 2; index >= 1; index--) {
+    const [before, separator, after] = [tokens[index - 1], tokens[index], tokens[index + 1]]
+    if (before.kind === 'atom' && separator.kind === 'separator' && after.kind === 'atom' && CONTINUATION.test(after.text)) {
+      tokens.splice(index - 1, 3, { kind: 'atom', text: before.text + ' ' + after.text })
+      index--
+    }
+  }
   return tokens
 }
 
@@ -208,28 +234,44 @@ function parseCondition(text: string, context: LiteralContext): Condition {
       return token.kind === 'both' ? { all: children } : { any: children }
     }
     if (token.kind === 'all' || token.kind === 'any') {
+      depth++
       const inner = expression()
+      depth--
       if (token.kind === 'all') return 'all' in inner ? inner : { all: [inner] }
       // Commas in a spoken any-list stand for OR.
       return 'all' in inner ? { any: inner.all } : 'any' in inner ? inner : { any: [inner] }
     }
     throw new CompilationError('Unexpected group connector')
   }
-  function expression(minimumPrecedence = 0): Condition {
-    let left = primary()
-    while (position < tokens.length) {
-      const token = tokens[position]
-      if (!['and', 'or', 'separator'].includes(token.kind)) break
-      const precedence = token.kind === 'or' ? 1 : 2
-      if (precedence < minimumPrecedence) break
-      position++
-      // Spoken lists often use ", and".
-      if (tokens[position]?.kind === 'and' && token.kind === 'separator') position++
-      const right = expression(precedence + 1)
-      if (token.kind === 'or') left = { any: [...('any' in left ? left.any : [left]), right] }
-      else left = { all: [...('all' in left ? left.all : [left]), right] }
+  // A spoken list: items joined by commas and a final "and" / "or". A bare comma takes the
+  // meaning of the next explicit connector in the same list (else the previous one, else and).
+  // Where both connectors occur, "and" binds tighter than "or".
+  // Semicolons separate the items of the outermost list; lists nested in an item end at one.
+  const semicolonDepth = ['all', 'any'].includes(tokens[0]?.kind) ? 1 : 0
+  let depth = 0
+  function expression(): Condition {
+    const items = [primary()]
+    const connectors: Token['kind'][] = []
+    while (position < tokens.length && ['and', 'or', 'separator', 'semi'].includes(tokens[position].kind)) {
+      if (tokens[position].kind === 'semi' && depth > semicolonDepth) break
+      const kind = tokens[position++].kind
+      connectors.push(kind === 'semi' ? 'separator' : kind)
+      if (tokens[position]?.kind === 'separator') position++
+      items.push(primary())
     }
-    return left
+    if (items.length === 1) return items[0]
+    const resolved = connectors.map((connector, index) => {
+      if (connector !== 'separator') return connector
+      return connectors.slice(index + 1).find((kind) => kind !== 'separator')
+        ?? connectors.slice(0, index).reverse().find((kind) => kind !== 'separator') ?? 'and'
+    })
+    const groups: Condition[][] = [[items[0]]]
+    resolved.forEach((connector, index) => {
+      if (connector === 'or') groups.push([items[index + 1]])
+      else groups.at(-1)!.push(items[index + 1])
+    })
+    const conjunctions = groups.map((group) => group.length === 1 ? group[0] : { all: group })
+    return conjunctions.length === 1 ? conjunctions[0] : { any: conjunctions }
   }
   const condition = expression()
   if (position !== tokens.length) throw new CompilationError('Unconsumed condition text')

@@ -1,15 +1,15 @@
 import { FEATURE_DEFINITIONS } from '../features/index.ts'
 
 export const EVENT_NAMES: Record<string, string[]> = {
-  LOGIN: ['login', 'log in'],
+  LOGIN: ['login', 'log in', 'log-in', 'logged in', 'logging in', 'sign in', 'signed in', 'sign-in'],
   DEVICE_CHANGE: ['device change', 'change of device'],
   SIM_SWAP: ['sim swap', 'sim replacement'],
   PASSWORD_RESET: ['password reset'],
   BENEFICIARY_ADD: ['beneficiary add', 'beneficiary addition', 'saved payee'],
-  TRANSFER: ['transfer'],
-  MFS_CASHOUT: ['mfs cash-out', 'mfs cash out', 'cash-out', 'cash out'],
-  CARD_TXN: ['card payment', 'card transaction'],
-  BILL_PAY: ['bill payment'],
+  TRANSFER: ['transfer', 'sent money', 'sending money'],
+  MFS_CASHOUT: ['mfs cash-out', 'mfs cash out', 'cash-out', 'cash out', 'cashout', 'cashed out'],
+  CARD_TXN: ['card payment', 'card transaction', 'card purchase', 'card charge', 'payments on the card', 'payments on this card', 'charges on'],
+  BILL_PAY: ['bill payment', 'bills', 'paid a bill', 'pay a bill'],
   SALARY_CREDIT: ['salary credit', 'salary payment'],
   REMITTANCE_IN: ['incoming remittance', 'remittance'],
   ANALYST_VERDICT: ['analyst verdict'],
@@ -17,9 +17,9 @@ export const EVENT_NAMES: Record<string, string[]> = {
 
 const fieldPatterns: [string, RegExp][] = [
   ['txn.amount_pct_of_monthly_avg', /(?:percent|percentage|pct|100).*(?:monthly|average)|(?:monthly|average).*(?:percent|percentage)/],
-  ['txn.geo_is_home', /(?:whether|same|matches|match|equals).*(?:home|usual).*(?:city|district|place|location)|(?:home|usual).*(?:whether|matches|match|same)/],
+  ['txn.geo_is_home', /(?:whether|same|matches|match|equals).*(?:home|usual).*(?:city|district|place|location|geo)|(?:home|usual).*(?:whether|matches|match|same)|(?:where|location|place|made|happen|geo|city|district|outside|away from|from (?:the|their)).*(?:in|at|is|from|outside|away from|than) (?:the )?(?:customer's|their|his|her) (?:own )?(?:home|usual)/],
   ['account.balance', /(?:available|spendable|remaining|current) balance|(?:could|can) still spend|balance (?:before|just before)|account(?:'s)? balance/],
-  ['txn.hour', /(?:dhaka|bangladesh|local).*(?:hour|clock)|hour.*(?:dhaka|bangladesh|clock)|hour of (?:this|the) (?:event|transaction)/],
+  ['txn.hour', /(?:dhaka|bangladesh|local).*(?:hour|clock)|hour.*(?:dhaka|bangladesh|clock)|hour of (?:this|the) (?:event|transaction)|\bhour\b|o'clock/],
   ['counterparty.confirmed_fraud', /(?:payee|counterparty).*(?:confirmed|known).*(?:fraud)|(?:analyst|bank).*(?:confirmed|identified).*(?:payee|fraudster)/],
   ['counterparty.mins_since_beneficiary_add', /(?:minutes|ago|since|elapsed).*(?:beneficiary|added.*payee|saved.*payee)|(?:beneficiary|added.*payee|saved.*payee).*(?:minutes|ago|elapsed)/],
   ['counterparty.first_seen_days', /(?:days|calendar).*(?:first paid|first payment|first seen)|(?:first paid|first payment|first seen).*(?:days|calendar)/],
@@ -34,7 +34,7 @@ const fieldPatterns: [string, RegExp][] = [
   ['event.merchant.category', /merchant.*(?:category|sells|kind|type)/],
   ['event.merchant.country', /merchant.*country|country.*merchant/],
   ['event.merchant.id', /merchant(?:'s)? (?:id|identity|identifier)|which merchant|the merchant is/],
-  ['event.customer.account_age_days', /(?:days|long|age).*(?:account.*open|account.*old)|account.*(?:age|opened|old)/],
+  ['event.customer.account_age_days', /(?:days|long|age).*(?:account.*open|account.*old)|account.*(?:age|opened|old|\bopen\b)/],
   ['event.customer.last_active_days', /(?:days|long).*(?:last active|inactive|dormant)|(?:last active|inactive|dormant).*(?:days|tonight)/],
   ['event.customer.avg_monthly_out', /(?:average|usual).*(?:monthly|per month).*(?:outgoing|spend|amount)|monthly outgoing (?:amount|average)/],
   ['event.customer.home_geo', /(?:home|usual).*(?:city|district|location|place)/],
@@ -73,14 +73,14 @@ export function eventTypesIn(text: string): string[] {
 function temporalFeature(text: string): string | undefined {
   if (!/latest|last|since|ago|elapsed|minutes.*passed/.test(text)) return undefined
   if (/memo/.test(text)) return /cash.out/.test(text) ? 'f.last_out_memo' : 'f.last_memo'
-  if (/reset/.test(text) && /method/.test(text)) return 'f.last_reset_method'
+  if (/reset/.test(text) && /method|\bhow\b|\bvia\b|\bthrough\b|done by|\bby zq\d+z|\bby (?:sms|call)/.test(text) && !/minutes|\bago\b/.test(text)) return 'f.last_reset_method'
   if (/device/.test(text) && /(?:new device|device.*(?:moved|changed) to)/.test(text) && !/minutes|ago|since/.test(text)) return 'f.new_device'
   if (/sim.*(?:swap|replace)|(?:swap|replace).*sim/.test(text)) return 'f.mins_since_sim_swap'
   if (/device.*chang|chang.*device/.test(text)) return 'f.mins_since_device_change'
   if (/password.*reset|reset.*password/.test(text)) return 'f.mins_since_reset'
-  if (/log.?in|log in|logged in/.test(text)) {
-    if (/fail|unsuccessful|equals false/.test(text)) return 'f.mins_since_fail'
-    if (/success|worked|equals true/.test(text)) return 'f.mins_since_login'
+  if (/log.?in|log in|logged in|signed in|sign.?in/.test(text)) {
+    if (/fail|unsuccessful|equals false|did not (?:work|succeed)/.test(text)) return 'f.mins_since_fail'
+    if (/success|worked|equals true|logged in|signed in/.test(text)) return 'f.mins_since_login'
   }
   if (/outgoing/.test(text) || eventTypesIn(text).filter((type) => ['TRANSFER','MFS_CASHOUT','CARD_TXN','BILL_PAY'].includes(type)).length === 4) return 'f.mins_since_out'
   return undefined
@@ -95,36 +95,49 @@ export function resolveFact(phrase: string): string {
   if (window !== undefined) {
     const types = eventTypesIn(text)
     if (/outgoing/.test(text)) types.push(...['TRANSFER','MFS_CASHOUT','CARD_TXN','BILL_PAY'])
-    const uniqueTypes = [...new Set(types)].sort()
-    let operation = /largest|maximum|biggest|highest/.test(text) ? 'max'
-      : /sum|total (?:amount|value|taka)|combined (?:amount|value)/.test(text) ? 'sum'
+    let operation = /largest|maximum|biggest|highest|max\b/.test(text) ? 'max'
+      : /\bsum\b|summed|total (?:of|amount|value|taka|sent|paid)|combined (?:amount|value|total)|how much|added up|in total|totall?ing/.test(text) && !/total number/.test(text) ? 'sum'
       : /different|distinct|unique/.test(text) ? 'distinct' : 'count'
-    let key = /same device|this device|device has|device's/.test(text) ? 'device_id'
-      : /same card|this card|card has|card's/.test(text) ? 'card_id'
-      : /same payee|this payee|same recipient|payee account|to (?:the|this) payee/.test(text) ? 'counterparty.account_id'
-      : /same customer|this customer|customer has|customer's|their .*log|customer .*log/.test(text) ? 'customer.id'
+    let key = /same device|this device|that device|device has|device's|on (?:the|this) device/.test(text) ? 'device_id'
+      : /same card|this card|that card|card has|card's|on (?:the|this) card/.test(text) ? 'card_id'
+      : /same payee|this payee|that payee|same recipient|this recipient|payee account|payee's account|to (?:the|this) payee|same counterparty|this counterparty/.test(text) ? 'counterparty.account_id'
+      : /same customer|this customer|that customer|customer has|customer's|their .*log|customer .*log|customer (?:had|made|failed|tried|used|logged|cashed|took)/.test(text) ? 'customer.id'
       : 'account_id'
-    if (uniqueTypes.length === 1 && uniqueTypes[0] === 'CARD_TXN') key = 'card_id'
-    if (/account.*(?:sent|made)|same account|from (?:this|the) account/.test(text)) key = 'account_id'
-    const include = /(?:including|include|includes|counting|counts) (?:this|the current)|current event (?:also )?counts|this (?:one|event|payment) (?:also )?counts/.test(text)
-      && !/(?:not|without|excluding) (?:counting |including )?(?:this|the current)|current event does not count/.test(text)
-    const failed = /fail|unsuccessful|success equals false/.test(text)
-    const newPayee = /never paid|new payee|first.seen.*(?:missing|null)/.test(text)
-    const big = /(?:whose (?:event\.)?amount (?:is )?|cash.outs? of )(?:at least 10000|10000 (?:taka )?or more)/.test(text)
-    const small = /(?:whose (?:event\.)?amount (?:is )?|payments? of )(?:at most 100|no more than 100|100 (?:taka )?or less)/.test(text)
-    const candidates = Object.entries(FEATURE_DEFINITIONS).filter(([, definition]) => {
-      if (definition.window !== window || definition.operation !== operation || definition.key !== key) return false
-      if ([...definition.types].sort().join(',') !== uniqueTypes.join(',')) return false
-      if (Boolean(definition.includeCurrent) !== include) return false
+    if (/account.*(?:sent|made|paid)|same account|(?:from|of|on|by) (?:this|the|that) account/.test(text) && key !== 'counterparty.account_id') key = 'account_id'
+    if (types.length === 0 && key === 'card_id') types.push('CARD_TXN')
+    if (types.length === 0 && key === 'counterparty.account_id') types.push('TRANSFER')
+    if (key === 'counterparty.account_id' && /accounts?|senders?|payers?|sources?/.test(text) && operation === 'count') operation = 'distinct'
+    const uniqueTypes = [...new Set(types)].sort()
+    const excluded = /(?:not|without|excluding|except) (?:counting |including )?(?:this|the current|the present)|current (?:event|one) does not count|(?:this|the current) (?:one|event|transfer|payment|cash-out|card payment|bill payment|login) (?:is |being )?(?:not included|excluded|not counted|does not count)/.test(text)
+    const include = !excluded && /(?:including|include|includes|included|counting|counts|plus|with) (?:this|the current|the present)|current (?:event|one) (?:also )?counts|(?:this|the current) (?:one|event|payment|transfer|cash-out|card payment|bill payment|login) (?:is |being )?(?:also )?(?:included|counted|counts)/.test(text)
+    const failed = /fail|unsuccessful|success equals false|did not (?:work|succeed)/.test(text)
+    const newPayee = /never (?:been )?paid|new payee|payees? (?:they|it|the customer|this customer) (?:had|has) never|first.seen.*(?:missing|null)/.test(text)
+    const big = /(?:whose (?:event\.)?amount (?:is )?|(?:cash.outs?|transfers?|payments?) (?:each )?of |worth )(?:at least 10000|10000 (?:taka )?or more)/.test(text)
+    const small = /(?:whose (?:event\.)?amount (?:is )?|(?:card )?payments? (?:each )?of |charges? of |worth )(?:at most 100|no more than 100|100 (?:taka )?or less)/.test(text)
+    const filterMatches = (definition: typeof FEATURE_DEFINITIONS[string]) => {
       if (definition.filter?.op === 'is_missing') return newPayee
       if (definition.filter?.op === 'gte') return big
       if (definition.filter?.op === 'lte') return small
       if (definition.filter?.op === 'eq') return failed
       return !failed && !newPayee && !big && !small
-    })
-    if (candidates.length === 1) return candidates[0][0]
+    }
+    // Window, event kinds, operation and filter identify a row. The key and whether the
+    // current event counts disambiguate rows that share them; they are relaxed only
+    // when exactly one row of the table remains.
+    const base = Object.entries(FEATURE_DEFINITIONS).filter(([, definition]) =>
+      definition.window === window && definition.operation === operation
+      && [...definition.types].sort().join(',') === uniqueTypes.join(',') && filterMatches(definition))
+    const exact = base.filter(([, definition]) => definition.key === key && Boolean(definition.includeCurrent) === include)
+    if (exact.length === 1) return exact[0][0]
+    const byKey = base.filter(([, definition]) => definition.key === key)
+    if (byKey.length === 1 && !(excluded && byKey[0][1].includeCurrent)) return byKey[0][0]
+    const byInclude = base.filter(([, definition]) => Boolean(definition.includeCurrent) === include)
+    if (byInclude.length === 1) return byInclude[0][0]
+    if (base.length === 1 && !(excluded && base[0][1].includeCurrent) && !(include && !base[0][1].includeCurrent)) return base[0][0]
     return 'unknown.' + text.replace(/[^a-z0-9]+/g, '_')
   }
+  const kind = /^(?:it'?s|it is|this is|the event is|this event is|the event type is|the type of (?:the |this )?event is)\s+(?:a |an )?(.+)$/.exec(text.trim())
+  if (kind && enumValue(kind[1], 'event.type')) return 'event.type'
   const temporal = temporalFeature(text)
   if (temporal) return temporal
   for (const [keyword, pattern] of fieldPatterns) if (pattern.test(text)) return keyword
@@ -135,6 +148,7 @@ export function enumValue(text: string, fact: string): string | undefined {
   const word = text.toLowerCase().trim().replace(/^(?:a|an|the) /, '')
   if (fact === 'event.type') {
     for (const [type, names] of Object.entries(EVENT_NAMES)) if (names.some((name) => word === name || word === name + 's')) return type
+    for (const [type, names] of Object.entries(EVENT_NAMES)) if (names.some((name) => word === 'incoming ' + name || word === name.replace(/^incoming /, ''))) return type
   }
   if (fact === 'event.customer.segment') {
     const segment = /\b(student|salaried|business|elderly|general)\b/.exec(word)?.[1]
