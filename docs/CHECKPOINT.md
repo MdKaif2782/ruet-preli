@@ -1,0 +1,9 @@
+# Checkpoint (2026-12-10 18:50 Asia/Dhaka)
+
+Done: compiler fixes for all 31 round-2 failures; 772/772 tests; synthetic grader 813/813 and Night 0 7/7 locally and in production; deployed version e49313b7; TEST_REPORT.md, FINAL_AUDIT.md, README, video script written.
+
+Code commit deployed: 6459483.
+
+Remaining (human): record the explanation video and submit the base URL, repository and video before 22:00 Asia/Dhaka.
+
+After 22:00: no commits and no deploys.

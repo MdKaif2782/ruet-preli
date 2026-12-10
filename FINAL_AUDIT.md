@@ -33,7 +33,7 @@ Synthetic results below come from our own tests. They are not official grader sc
 | Every keyword of RL §2: 36 event fields, 8 built-ins, 49 features | `src/features/index.ts` | `test/features.test.ts`: per-row expectations and inclusive window edges |
 | History includes events from before a RULES_UPDATE (RL §1.6) | History is kept for every processed event | Grader; eviction test |
 | Dhaka hour and Dhaka calendar days (RL §1.5) | Fixed +06:00 offset | Feature tests; grader `txn.hour` and `first_seen_days` across midnight |
-| English rules compiled to the exact AST (RL §1.7) | `src/compiler/*` | 210-rule hand-written corpus, original unit tests, Night 0 |
+| English rules compiled to the exact AST (RL §1.7) | `src/compiler/*` | Two internal hand-written corpora (210 and 169 rules), unit tests, Night 0 |
 
 ## Changes made in this audit
 
@@ -48,7 +48,9 @@ Synthetic results below come from our own tests. They are not official grader sc
    - polarity of boolean built-ins ("a payee they have paid before", "not made in the customer's home city");
    - feature rows chosen by window, event kinds, operation and filter, with key and include-current relaxed only when exactly one row remains;
    - many field paraphrases;
-   - the reason is taken from the outcome clause.
+   - the reason is taken from the outcome clause;
+   - the condition is whatever remains after the outcome, freeze and stop clauses are removed, so "Should", "Whenever", "In case" and "For any" openers and any clause order work;
+   - a counted list ("three things come together") keeps its own item count when its last item is itself a list.
 
 ## Specification ambiguities and our assumptions
 

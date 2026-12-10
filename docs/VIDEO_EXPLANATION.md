@@ -32,7 +32,7 @@ The pipeline follows the spec in order: money in, frozen account, funds, rules, 
 
 ## 5. How we tested
 
-- More than 600 unit and Workers-runtime integration tests.
+- More than 750 unit and Workers-runtime integration tests.
 - Two hand-written corpora of English rules with expected ASTs written from the spec, not from our own output.
 - An independent synthetic grader that plays nine nights across all nine scoring dimensions: 813/813 checks, locally and in production.
 - A replay of Night 0: 7/7.
