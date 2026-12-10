@@ -70,7 +70,9 @@ export function aggregateMatches(matches: CompiledRule[], fallback: CompiledRule
     decision = matches.reduce((current, rule) =>
       severity[rule.then.decision] > severity[current] ? rule.then.decision : current, 'APPROVE' as Decision)
   }
-  const reasons = [...new Set(matches.map((rule) => rule.then.reason))]
+  // ["NONE"] means nothing to report, so it never accompanies a fraud family.
+  const unique = [...new Set(matches.map((rule) => rule.then.reason))]
+  const reasons = unique.some((reason) => reason !== 'NONE') ? unique.filter((reason) => reason !== 'NONE') : unique
   return {
     decision,
     reason_codes: reasons.length ? reasons : [fallback.reason],
