@@ -10,17 +10,22 @@
     "dev": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false CLOUDFLARE_INCLUDE_PROCESS_ENV=false wrangler dev",
     "types": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false CLOUDFLARE_INCLUDE_PROCESS_ENV=false wrangler types",
     "typecheck": "npm run types && tsc --noEmit",
-    "test": "node --test test/*.test.ts",
+    "test": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false CLOUDFLARE_INCLUDE_PROCESS_ENV=false vitest run",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "./deploy.sh migrate",
-    "deploy": "./deploy.sh"
+    "deploy": "./deploy.sh",
+    "test:watch": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false CLOUDFLARE_INCLUDE_PROCESS_ENV=false vitest",
+    "replay": "node scripts/replay.mjs",
+    "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "hono": "^5.0.1"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.1",
     "@types/node": "^22.20.8",
     "typescript": "^7.0.2",
+    "vitest": "^4.1.12",
     "wrangler": "^4.172.1"
   }
 }
