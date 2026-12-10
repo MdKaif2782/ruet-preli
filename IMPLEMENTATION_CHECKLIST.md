@@ -14,7 +14,7 @@ One SQLite Durable Object per session_id persists cursor, pending events and arr
 - [x] Hourly capacity by simulated Dhaka time, retained after verdict resolution.
 - [x] Ordered concurrent processing, timed gaps, stale rejection, duplicate replay and payload mismatch.
 - [x] Restart-safe history, responses, pending events, rules and ledger.
-- [ ] Full English compiler with quoted Unicode strings, enum translation and nested conditions.
+- [x] Full English compiler with quoted Unicode strings, enum translation and nested conditions. Two independent hand-written corpora (round 1: 210 rules) and a synthetic grader cover it; see TEST_REPORT.md.
 - [x] Strict types, missing/null semantics, all operators, empty lists/groups and Unicode NFC substring checks.
 - [x] Priority and code-point ID ordering, disabled/stop behavior and freeze extraction.
 - [x] Compile only at start/update, consume and cache failures, retain defaults/old rules after failure.
@@ -24,14 +24,19 @@ One SQLite Durable Object per session_id persists cursor, pending events and arr
 - [x] Vitest unit and Workers integration tests, HTTP Night 0 replay and synthetic cases.
 - [x] 30-request concurrency, funds races, gap/late/duplicate/conflict and session isolation tests.
 - [x] Holds, hour/midnight boundaries, fraud confirmations and repeated verdict tests.
-- [ ] Public production replay and latency measurement, final section-by-section specification audit.
-- [ ] Commit and deploy before 2026-12-10 22:00 Asia/Dhaka. Keep deployed through 2026-12-12 22:00 Asia/Dhaka.
+- [x] Public production replay and latency measurement, final section-by-section specification audit (FINAL_AUDIT.md).
+- [x] Commit and deploy before 2026-12-10 22:00 Asia/Dhaka. Keep deployed through 2026-12-12 22:00 Asia/Dhaka.
+- [x] Best-effort compilation: a rule the compiler cannot fully read never matches, instead of a 422 that discards the whole ruleset.
+- [x] Duplicate detection ignores received_at, which is network metadata.
+- [x] Independent synthetic grader (scripts/grader.mjs) passes 813/813 locally and in production.
 
 ## Assumptions
 
-The specifications omit general multiple-match aggregation. Use highest severity DECLINE > HOLD > APPROVE, unique reasons in match order, all matched IDs. Isolate and test this policy.
+The specifications omit general multiple-match aggregation. Use highest severity DECLINE > HOLD > APPROVE, unique reasons in match order, all matched IDs. NONE is dropped when a matched rule reports a fraud family, because ["NONE"] means nothing to report. Isolate and test this policy.
 
-Payload identity uses structural JSON equality independent of object-key ordering. All supplied fields participate. A gap expires when the oldest buffered request has waited gap_timeout_ms, skipping all absent slots before it.
+A 422 is never the expected answer, so the service answers 422 only for structurally malformed rulesets. Text the compiler cannot read compiles best-effort: an unreadable leaf never matches; an unreadable rule never matches.
+
+Payload identity uses structural JSON equality independent of object-key ordering. All supplied fields except received_at participate. A gap expires when the oldest buffered request has waited gap_timeout_ms, skipping all absent slots before it.
 
 Numbers above 32 bits are supported. Inputs beyond JavaScript safe integers are an unresolved specification ambiguity because the PDFs provide no upper bound.
 

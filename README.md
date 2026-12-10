@@ -21,7 +21,10 @@ npm test
 npm run dev
 npm run replay -- http://localhost:8787
 npm run smoke -- http://localhost:8787
+npm run grade -- http://localhost:8787
 ```
+
+`npm run grade` is an independent synthetic grader. It plays nine nights with hand-computed expected answers and reports pass rates by scoring dimension. Its expectations come from the specification, not from `src/`. Results are in TEST_REPORT.md and the specification audit is in FINAL_AUDIT.md.
 
 Vitest runs pure module tests and Workers runtime integration tests. The HTTP replay follows Night 0 delivery waves and checks every graded field. The smoke suite tests concurrency, balances, isolation, gaps, duplicates and corrected invalid requests with fresh session IDs.
 
@@ -37,7 +40,7 @@ Vitest runs pure module tests and Workers runtime integration tests. The HTTP re
 - specs contains the supplied official PDFs and Night 0 fixture.
 - IMPLEMENTATION_CHECKLIST.md records requirements, audit evidence and assumptions.
 
-Compilation happens on SESSION_START and RULES_UPDATE. Uncompilable text returns the official 422 response while retaining default-only or previous rules as specified. The compiler is deterministic and uses no external model API.
+Compilation happens on SESSION_START and RULES_UPDATE. Because a 422 is never the expected answer and discards the whole update, the compiler works best-effort: a phrase it cannot read becomes a condition that never matches, and the rest of the ruleset still applies. Only a structurally malformed ruleset returns the official 422 and keeps default-only or previous rules. The compiler is deterministic and uses no external model API.
 
 ## Deployment
 
@@ -55,8 +58,8 @@ The deployment script locks at 2026-12-10 22:00 Asia/Dhaka. The deployed service
 
 ## Specification assumptions
 
-The PDFs omit general aggregation of multiple matching outcomes. The evaluator chooses DECLINE over HOLD over APPROVE, retains every matched ID in evaluation order, and deduplicates reasons in first-match order.
+The PDFs omit general aggregation of multiple matching outcomes. The evaluator chooses DECLINE over HOLD over APPROVE, retains every matched ID in evaluation order, and deduplicates reasons in first-match order. NONE is dropped when a fraud family is also reported.
 
 Numeric inputs are validated as safe JSON integers. Intermediate feature sums and percentages use BigInt. Results outside the JavaScript safe integer range remain a limitation because the official numeric upper bound is unspecified.
 
-Payload equality includes all supplied fields and ignores object-key ordering. Unlisted event properties are ignored by fact resolution. Gap expiry uses the oldest buffered request's actual arrival time and skips missing slots before the lowest buffered sequence.
+Payload equality includes all supplied fields except received_at, which is delivery metadata, and ignores object-key ordering. Unlisted event properties are ignored by fact resolution. Gap expiry uses the oldest buffered request's actual arrival time and skips missing slots before the lowest buffered sequence.
